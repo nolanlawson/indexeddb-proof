@@ -29,6 +29,13 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 .bars{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.row{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px;align-items:center;font-size:15px;padding:3px 0}.track>span:last-child{padding-left:2px}.track{display:flex;align-items:center;gap:8px;border-left:1.5px solid var(--rule);height:20px}.bar{background:var(--red);height:14px;border-radius:0 4px 4px 0}
 .sw{display:inline-block;width:12px;height:12px;background:var(--red);vertical-align:-1px;margin-right:3px}.sw.b,.bar.b{background:light-dark(#8a8378,#a39a8c)}.sw.b{margin-left:12px}.bar+.bar{margin-left:-6px}.key{border-top:2px solid var(--rule);padding-top:14px}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--hair)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--soft);font-weight:400}.stack td:first-child{padding-inline-start:0;font-weight:600}.stack td:first-child::before{content:none}}
+
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.tabs button,.choice button{font:inherit;font-size:15px;color:inherit;background:none;border:1.5px solid var(--rule);padding:5px 12px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.choice button{border-color:var(--red)}.tabs button:focus-visible,.choice button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.tree{overflow-x:auto;margin:0 0 14px}.tree svg{display:block;font:13px "Schibsted Grotesk",system-ui,sans-serif}
+@media(max-width:900px){.sp{display:none}}
+.choice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.verdict td:first-child{white-space:nowrap}
 </style></head><body>
 
 <header class="band"><div class="hero">
@@ -43,11 +50,60 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 <p class="note" style="margin:12px 0 0">The first six rows gave the same result in 10 of 10 runs. The last was checked separately. Chromium 161, Firefox 162 and WebKit 27.2, as built by Playwright for Linux. The WebKit build is not Safari itself.</p></div>
 </div></header>
 
-<nav aria-label="Sections"><div><a href="#file">What to file</a><a href="#bugs">The three bugs</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
+<nav aria-label="Sections"><div><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The three bugs</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
 
 <section class="band white" id="file"><h2>What to file, and what is already known</h2>
 <p>We searched the w3c, Mozilla, WebKit and Chromium trackers for these. Five of the 14 rows are already reported at least in part.</p>
 <table class="stack"><thead><tr><th>Finding</th><th>Where</th><th>Already known?</th><th>Suggested step</th></tr></thead><tbody id="todo"></tbody></table></section>
+
+<section class="band" id="model"><h2>What “a runnable model that lists every allowed outcome” means</h2>
+<div class="two"><div>
+<p>The spec doesn’t give one answer for each program. Where it says that something happens “in parallel”, or doesn’t say which of two events comes first, several results are allowed. A browser runs a program once and gets one of them. So does fakeIndexedDB, or any other implementation.</p>
+<p>Our model is the spec’s algorithms written out as a program, step by step. Wherever the spec leaves a choice open, the model doesn’t pick one. It tries every option, and follows each one to the end. What comes out is a tree. Each path is one order of events the spec allows, and each leaf is a final result. In formal-methods terms, this is <em>model checking</em>: exploring every state.</p>
+</div><div>
+<p>Judging a browser then comes down to one question: <strong>is its result on the list?</strong> That answers two things that comparing browsers with each other can’t:</p>
+<ul><li>Browsers can disagree and all be right, when the spec allows both results.</li>
+<li>All three browsers can agree and the text can still be wrong. Then none of them is on the list made from the text as written.</li></ul>
+<p>The proofs are a separate step. They are about <em>every</em> program, while this checks one program at a time.</p>
+</div></div>
+<div class="sheet" style="margin-top:10px">
+<div class="tabs" role="group" aria-label="Example"><button data-ex="a" aria-pressed="true">Example 1: three right answers</button><button data-ex="b" aria-pressed="false">Example 2: the Firefox bug</button></div>
+<div class="tabs" role="group" aria-label="Judge by" id="ex-mode"><button data-mode="amended" aria-pressed="true">Judge by the corrected spec</button><button data-mode="literal" aria-pressed="false">Judge by the spec as written</button></div>
+<pre id="ex-code"></pre>
+<p class="lab" id="ex-lab"></p>
+<div class="tree"><svg id="ex-tree" role="img"></svg></div>
+<p class="lab">Play the spec: choose what happens next, among the options it allows.</p>
+<ol class="steps" id="ex-path"></ol>
+<div class="choice" id="ex-choice"></div>
+<table class="verdict" style="margin-top:18px"><thead><tr><th>Browser</th><th>What it did, in one of our runs</th><th>On the list?</th></tr></thead><tbody id="ex-verdict"></tbody></table>
+<p class="note" id="ex-note" style="margin:12px 0 0"></p>
+</div>
+</section>
+
+<section class="band white" id="onerror"><h2>One question the spec answers twice: <code>commit()</code> in <code>onerror</code></h2>
+<pre>const tx = db.transaction("s", "readwrite");
+const s = tx.objectStore("s");
+s.put("new", 2);
+s.add("dup", 1).onerror = () =&gt; tx.commit();   // key 1 exists, so add() fails</pre>
+<p>The <code>add()</code> fails, and its <code>onerror</code> handler calls <code>commit()</code> but not <code>preventDefault()</code>. Should the transaction save <code>put("new", 2)</code>, or abort?</p>
+<div class="two"><div>
+<h3>The spec has two kinds of text</h3>
+<p><strong>Descriptions in words.</strong> The section on a transaction’s lifetime explains how transactions behave. It says:</p>
+<blockquote style="margin:0 0 14px;border-left:3px solid var(--rule);padding-left:14px">“An abort will also be initiated following a failed request that is not handled by script.”</blockquote>
+<p>In the spec, “handled” means that some handler called <code>preventDefault()</code>. Nobody did here, so by this text the transaction aborts.</p>
+</div><div>
+<h3 class="sp" aria-hidden="true">&nbsp;</h3>
+<p><strong>Algorithms: numbered steps.</strong> These say exactly what a browser does, and implementers follow them line by line. “Fire an error event” makes the transaction active, dispatches the event, then:</p>
+<blockquote style="margin:0 0 14px;border-left:3px solid var(--rule);padding-left:14px">“If transaction’s state is active, then: […] If event’s canceled flag is false, then run abort a transaction”</blockquote>
+<p>But <code>commit()</code> in the handler has already changed the state from active to committing. So the whole “if” is skipped, and the transaction commits.</p>
+</div></div>
+<p>The two disagree, and the spec doesn’t say which one wins. Under the steps, <code>commit()</code> even swallows an exception thrown in the same handler, because the rule “a handler threw, so abort” sits inside the same “if”.</p>
+<table class="stack" style="margin-top:6px"><caption>What happens, 20 runs of each, the same every time</caption>
+<thead><tr><th>The <code>onerror</code> handler</th><th>Words</th><th>Steps</th><th>Chromium</th><th>Firefox</th><th>WebKit</th></tr></thead><tbody id="oe"></tbody></table>
+<h3>Which one is right?</h3>
+<p>We can’t tell from the text, and the browsers split. The words, WebKit, and a related agreement in 2018 (<a href="https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869">#242</a>, that <code>commit()</code> shouldn’t let an earlier failure slip by) point one way. The steps, Chromium and Firefox point the other. WebKit’s source aborts here on purpose. So we list this as a question for the spec editors, not as a bug in any browser. The answer decides which browsers need a fix.</p>
+<p>It also decides how strong a guarantee the spec gives. Under the words, we proved “a failure nobody handled means no commit”. Under the steps, only a weaker rule holds, which leaves out every case where <code>commit()</code> was called.</p>
+</section>
 
 <section class="band" id="bugs"><h2>Three browser bugs worth filing now</h2>
 <div class="two"><div>
@@ -117,7 +173,7 @@ tx.commit();</pre>
 <p>After the review, we joined the two models and tried to prove that a transaction is all or nothing. It took about three hours of agent time and 3,300 more lines of proof. Before starting, we wrote down our predictions (<code>research/OPTION-1.md</code>) and what would count as learning something: a rule the text needs but doesn’t state, a theorem that turns out false, or a place where the text says nothing.</p>
 <ul>
 <li><strong>Committed transactions add up: proved, for the toy stores.</strong> Once every transaction has finished, the data equals the committed ones run one at a time in the order they were created, read-only ones included, and every event reported that run’s result. Aborted ones leave nothing behind. This fails for the spec as written.</li>
-<li><strong>A failure nobody handled means no commit: proved, under one reading.</strong> If <code>onerror</code> calls <code>commit()</code> without <code>preventDefault()</code>, the prose and WebKit abort, while the steps, Chromium and Firefox commit. Under the prose’s reading the rule holds in full. Under the steps’ reading only a weaker rule holds, which leaves out every case where <code>commit()</code> was called.</li>
+<li><strong>A failure nobody handled means no commit: proved, under one reading.</strong> The spec answers <a href="#onerror"><code>commit()</code> in <code>onerror</code></a> twice. Under its description in words, the rule holds in full. Under its numbered steps, only a weaker rule holds, which leaves out every case where <code>commit()</code> was called.</li>
 <li><strong>Indexes match their stores after an abort: not proved.</strong> About 13,500 random programs found no exception.</li></ul>
 <p>We learned one small new thing. The spec describes aborting in two ways: “all the changes made to the database by the transaction are reverted”, and, for key generators, back to “the value it had before the transaction was started”. These are different operations. If an abort puts back a copy, the data adds up only with the fix for #489. If it undoes the transaction’s own changes, it adds up without it. There was no new spec bug, and the surprise we expected in key generators didn’t come.</p>
 <h3 style="margin-top:36px">Is this formal methods theater?</h3>
@@ -177,7 +233,66 @@ cd node &amp;&amp; node wpt/run.mjs     # WPT</pre>
 <p>Write the runnable model first and compare it with browsers right away, since that is where most of the bugs are. Prove only the few rules that people rely on, such as “all or nothing” and “a cursor never goes backwards”, and do it before proposing changes to the spec.</p>
 </section>
 
-<script>{
+<script>
+{const ab='abort',cp='complete';
+const oe=[['Does nothing',ab,ab,ab,ab,ab],['Calls <code>preventDefault()</code>',cp,cp,cp,cp,cp],['Calls <code>commit()</code>',ab,cp,cp,cp,ab],['Calls <code>commit()</code>, then throws',ab,cp,cp,cp,ab],['Calls <code>commit()</code>, and another request is still running',ab,cp,cp,cp,ab],['Calls <code>preventDefault()</code>, then <code>commit()</code>',cp,cp,cp,cp,cp]];
+document.getElementById('oe').innerHTML=oe.map(r=>'<tr><td>'+r[0]+'</td>'+r.slice(1).map((x,i)=>`<td data-l="${['Words','Steps','Chromium','Firefox','WebKit'][i]}"${r[1]!==r[2]?' style="font-weight:600"':''}>${x==='abort'?'Aborts':'Saves'}</td>`).join('')+'</tr>').join('');}
+{const EX={
+a:{code:`const t0 = db.transaction("b", "readonly");   // nothing to do
+const t1 = db.transaction("a", "readwrite");
+t1.objectStore("a").add(1, 0)                 // key 0 exists, so this fails
+  .onerror = (e) => e.preventDefault();       // handled: t1 can still commit`,
+ words:{'T0:complete':'t0 completes','r0~ConstraintError':'add() fails (handled)','T1:complete':'t1 completes'},
+ data:{'S0{0:100} S1{}':'data unchanged'},
+ lists:{amended:['T0:complete r0~ConstraintError T1:complete S0{0:100} S1{}','r0~ConstraintError T0:complete T1:complete S0{0:100} S1{}','r0~ConstraintError T1:complete T0:complete S0{0:100} S1{}']},
+ browsers:{Chromium:'r0~ConstraintError T0:complete T1:complete S0{0:100} S1{}',Firefox:'r0~ConstraintError T0:complete T1:complete S0{0:100} S1{}',WebKit:'T0:complete r0~ConstraintError T1:complete S0{0:100} S1{}'},
+ note:'The spec doesn’t order events of different transactions, so all three orders are allowed. Comparing browsers with each other would flag WebKit as different. Against the list, everyone is right. Here the spec as written and the corrected spec give the same list.'},
+b:{code:`const tx = db.transaction("a", "readwrite");
+const s = tx.objectStore("a");
+s.put(1, 1);          // a
+s.add(2, 0);          // key 0 exists, so this fails
+s.put(3, 2);          // b
+tx.commit();`,
+ words:{'r0=ok':'put(a) succeeds','r1~ConstraintError':'add() fails','r2=ok':'put(b) succeeds','r2~AbortError':'put(b): AbortError','T0:abort':'tx aborts','T0:complete':'tx completes'},
+ data:{'S0{0:100} S1{}':'nothing saved','S0{0:100,1:1,2:3} S1{}':'a and b saved'},
+ lists:{amended:['r0=ok r1~ConstraintError r2=ok T0:abort S0{0:100} S1{}'],literal:['r0=ok r1~ConstraintError r2~AbortError T0:abort S0{0:100} S1{}']},
+ browsers:{Chromium:'r0=ok r1~ConstraintError r2=ok T0:abort S0{0:100} S1{}',Firefox:'r0=ok r1~ConstraintError r2=ok T0:complete S0{0:100,1:1,2:3} S1{}',WebKit:'r0=ok r1~ConstraintError r2=ok T0:abort S0{0:100} S1{}'},
+ note:{amended:'Only one result is allowed, and Firefox isn’t it: it saves a transaction with a failed request. (WebKit also sets <code>tx.error</code> to null, a smaller bug left out here.)',
+  literal:'Judged by the spec as written, no browser is on the list: the steps make put(b) fail too. When all three agree against the text, that points at the text. This is the spec problem “the <code>commit()</code> steps contradict their own note”, below.'}}};
+let ex='a',mode='amended',at=null;const $$=(id)=>document.getElementById(id);
+const parse=(t)=>{const i=t.indexOf(' S0{');return {ev:t.slice(0,i).split(' '),data:t.slice(i+1)};};
+function build(){const E=EX[ex],list=E.lists[mode]||E.lists.amended,root={k:[],kids:[],ok:true,depth:0};
+ const add=(t,ok,who)=>{const {ev,data}=parse(t);let n=root;for(const e of [...ev,'#'+data]){let c=n.kids.find(c=>c.e===e);if(!c){c={e,kids:[],ok:false,who:[],depth:n.depth+1,parent:n};n.kids.push(c);}if(ok)c.ok=true;n=c;}if(who)n.who.push(who);return n;};
+ list.forEach(t=>add(t,true));for(const [b,t] of Object.entries(E.browsers))add(t,false,b);return root;}
+function draw(){const E=EX[ex],root=build(),W=160,G=22,H=34,R=50;let leaf=0,maxd=0;
+ const lay=(n)=>{maxd=Math.max(maxd,n.depth);if(!n.kids.length){n.y=leaf++*R;}else{n.kids.forEach(lay);n.y=(n.kids[0].y+n.kids[n.kids.length-1].y)/2;}};lay(root);
+ const x=(d)=>(d-1)*(W+G)+24,w=x(maxd)+W+150,h=leaf*R-R+H+8;let o='';
+ const path=new Set();for(let n=at;n;n=n.parent)path.add(n);
+ const walk=(n)=>{for(const c of n.kids){const x1=n.depth?x(n.depth)+W:10,y1=n.y+H/2+4,x2=x(c.depth),y2=c.y+H/2+4,on=path.has(c);
+   o+=`<path d="M${x1} ${y1} C${x1+G/2} ${y1} ${x2-G/2} ${y2} ${x2} ${y2}" fill="none" style="stroke:${c.ok?'currentColor':'var(--red)'}" stroke-width="${on?3:1.5}" ${c.ok?'':'stroke-dasharray="5 4"'}/>`;
+   const data=c.e[0]==='#',lab=data?E.data[c.e.slice(1)]:(E.words[c.e]||c.e);
+   o+=`<rect x="${x(c.depth)}" y="${c.y+4}" width="${W}" height="${H}" rx="4" style="fill:${data?'var(--bg)':'var(--panel)'};stroke:${c.ok?'currentColor':'var(--red)'}" stroke-width="${on?3:1.5}" ${c.ok?'':'stroke-dasharray="5 4"'}/>`;
+   o+=`<text x="${x(c.depth)+W/2}" y="${c.y+H/2+8.5}" text-anchor="middle" style="fill:${c.ok?'currentColor':'var(--red)'}" ${data?'font-weight="600"':''}>${lab}</text>`;
+   if(c.who.length)o+=`<text x="${x(c.depth)+W+10}" y="${c.y+H/2+8.5}" style="fill:currentColor">${c.who.join(', ')}</text>`;walk(c);}};
+ walk(root);o=`<circle cx="10" cy="${root.y+H/2+4}" r="5" style="fill:currentColor"/>`+o;
+ const svg=$$('ex-tree');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('width',w);svg.setAttribute('height',h);svg.innerHTML=o;
+ const nOk=(EX[ex].lists[mode]||EX[ex].lists.amended).length;
+ svg.setAttribute('aria-label',`Tree of the ${nOk} result${nOk>1?'s':''} the spec allows, with each browser’s result attached; dashed red branches are results not on the list.`);
+ $$('ex-lab').textContent=`The tree: ${nOk} allowed result${nOk>1?'s':''} in black. Dashed red: a browser’s result that isn’t on the list.`;
+ if(!at)at=root;const cur=at.depth?at:root;
+ $$('ex-path').innerHTML=[...path].reverse().filter(n=>n.depth).map(n=>`<li>${n.e[0]==='#'?E.data[n.e.slice(1)]:(E.words[n.e]||n.e)}</li>`).join('')||'<li class="soft" style="border-style:dashed">nothing yet</li>';
+ const opts=cur.kids.filter(c=>c.ok);
+ $$('ex-choice').innerHTML=opts.length?(opts.length>1?'<span>The spec allows '+opts.length+' options:</span>':'<span>Only one option:</span>')+opts.map((c,i)=>`<button data-i="${cur.kids.indexOf(c)}">${c.e[0]==='#'?'end: '+E.data[c.e.slice(1)]:(E.words[c.e]||c.e)}</button>`).join(''):
+  `<span><strong>Done.</strong> ${cur.who.length?'Browsers that ended here: '+cur.who.join(', ')+'.':'No browser ended here in our run.'}</span><button data-reset>Start again</button>`;
+ $$('ex-choice').onclick=(e)=>{const b=e.target.closest('button');if(!b)return;at=b.hasAttribute('data-reset')?null:cur.kids[+b.dataset.i];draw();};
+ const list=(EX[ex].lists[mode]||EX[ex].lists.amended);
+ $$('ex-verdict').innerHTML=Object.entries(E.browsers).map(([b,t])=>{const {ev,data}=parse(t),ok=list.includes(t);return `<tr><td>${b}</td><td>${ev.map(e=>E.words[e]||e).join(' → ')} → <strong>${E.data[data]}</strong></td><td${ok?'':' class="bad"'}>${ok?'Yes':'No'}</td></tr>`;}).join('');
+ $$('ex-note').innerHTML=typeof E.note==='string'?E.note:E.note[mode];
+ $$('ex-code').textContent=E.code;$$('ex-mode').style.display=EX[ex].lists.literal?'':'none';}
+document.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{ex=b.dataset.ex;mode='amended';at=null;document.querySelectorAll('[data-ex]').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode==='amended'));draw();});
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;at=null;document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));draw();});
+draw();}
+{
 const $=(id,h)=>document.getElementById(id).innerHTML=h, c=s=>s.replace(/`([^`]+)`/g,'<code>$1</code>');
 const y='Yes',n='No';
 $('rules',[
@@ -198,7 +313,7 @@ $('todo',[
 ['`commit()` steps contradict their own note on later requests','Spec','Not found','File'],
 ['Next `open()` may run during an upgrade','Spec','Not found','File'],
 ['The key `[x, x]` is rejected','Spec','Not found','File'],
-['`commit()` in `onerror` aborts','WebKit','Not found','Ask first: it is deliberate in the source'],
+['`commit()` in `onerror` aborts (<a href="#onerror">the spec answers this twice</a>)','Spec','Not found','Ask the spec editors which answer is meant'],
 ['`tx.error` set after `abort()`','Chromium','Not found','File, low priority'],
 ['A failure just before `commit()` can be missed','Spec','Yes: agreed in <a href="https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869">#242</a> in 2018, never written down','File, citing that'],
 ['Wrong `tx.error` after a failed `commit()`','All three','Partly: '+moz(1707986)+' for full storage','Comment there; WebKit has no report'],
