@@ -20,11 +20,14 @@ const start = Date.now(), results = []; let next = 0;
 async function worker() {
   while (next < runs.length) {
     const run = runs[next++], t = Date.now();
-    const r = await new Promise((done) => execFile(process.execPath, [here("run-one.mjs"), run.file, run.variant, String(run.limit)],
+    const once = () => new Promise((done) => execFile(process.execPath, [here("run-one.mjs"), run.file, run.variant, String(run.limit)],
       { env, timeout: run.limit + 5000, killSignal: "SIGKILL", maxBuffer: 2 ** 28 }, (error, stdout, stderr) => {
         const line = stdout.split("\n").findLast((l) => l.startsWith("RESULT "));
         done(line ? JSON.parse(line.slice(7)) : { harness: "CRASH", message: `${error?.signal ?? error?.code}: ${stderr.slice(-500)}`, tests: [] });
       }));
+    let r = await once();
+    // A process that died without results gets a second chance: a busy machine can refuse to start threads.
+    if (r.harness === "CRASH") r = { crashedFirst: r.message, ...(await once()) };
     results.push({ file: run.file + run.variant, ms: Date.now() - t, ...r });
   }
 }
@@ -34,7 +37,7 @@ results.sort((a, b) => (a.file < b.file ? -1 : 1));
 const count = (s) => results.reduce((n, r) => n + r.tests.filter((t) => t.status === s).length, 0);
 const totals = { passed: count("PASS"), failed: count("FAIL"), timedOut: count("TIMEOUT"), notRun: count("NOTRUN") + count("PRECONDITION_FAILED"),
   filesRun: new Set(runs.map((r) => r.file)).size, fileVariantsRun: runs.length, filesExcluded: only.length ? undefined : Object.keys(excluded).length,
-  harnessErrors: results.filter((r) => r.harness !== "OK").length, filesAllPassed: results.filter((r) => r.harness === "OK" && r.tests.every((t) => t.status === "PASS")).length };
+  filesRerunAfterCrash: results.filter((r) => r.crashedFirst).length, harnessErrors: results.filter((r) => r.harness !== "OK").length, filesAllPassed: results.filter((r) => r.harness === "OK" && r.tests.every((t) => t.status === "PASS")).length };
 for (const r of results) {
   if (r.harness !== "OK") console.log(`${r.harness}  ${r.file}  ${r.message ?? ""}`);
   for (const t of r.tests) if (t.status !== "PASS") console.log(`${t.status}  ${r.file}  ${t.name}\n        ${(t.message ?? "").slice(0, 300)}`);

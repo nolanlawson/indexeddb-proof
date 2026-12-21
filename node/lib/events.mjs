@@ -25,7 +25,7 @@ export function expose(Class, constants = {}) {
 }
 export function need(args, n, what) { if (args.length < n) throw new TypeError(`${what} requires ${n} argument${n > 1 ? "s" : ""}`); }
 
-class EventState { path = []; currentTarget = null; target = null; phase = 0; stopped = false; stoppedNow = false; canceled = false; passive = false; dispatching = false; trusted = false; time = performance.now(); }
+class EventState { type; bubbles; cancelable; composed; path = []; currentTarget = null; target = null; phase = 0; stopped = false; stoppedNow = false; canceled = false; passive = false; dispatching = false; trusted = false; time = performance.now(); }
 export class Event {
   constructor(type, init = {}) {
     need(arguments, 1, "Event"); const s = setSlot(this, new EventState());
@@ -61,7 +61,7 @@ const cancel = (s) => { if (s.cancelable && !s.passive) s.canceled = true; };
 expose(Event, { NONE: 0, CAPTURING_PHASE: 1, AT_TARGET: 2, BUBBLING_PHASE: 3 });
 
 /** Base of every target's internal state. `parent` is "get the parent". */
-export class Target { listeners = []; handlers = {}; constructor(object) { this.object = object; } get parent() { return null; } }
+export class Target { object; listeners = []; handlers = {}; constructor(object) { this.object = object; } get parent() { return null; } }
 export class EventTarget {
   constructor() { setSlot(this, new Target(this)); }
   addEventListener(type, callback, options = undefined) {

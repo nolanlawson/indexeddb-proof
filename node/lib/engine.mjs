@@ -70,7 +70,7 @@ function encode(w, input, seen) {
     const bytes = view ? new Uint8Array(buffer, input.byteOffset, input.byteLength) : new Uint8Array(buffer);
     w.u8(3).u32(bytes.length).raw(bytes); return;
   }
-  if (Array.isArray(input)) {
+  if (Array.isArray(input) && !types.isProxy(input)) { // an "Array exotic object"
     const length = toLength(input.length); seen.add(input); w.u8(4).u32(length);
     for (let i = 0; i < length; i++) {
       if (!Object.hasOwn(input, i)) return INVALID_VALUE;

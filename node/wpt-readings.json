@@ -1,0 +1,79 @@
+{
+ "{\"cleanupOnlyActive\":false}": [
+  "PASS -> FAIL  idb-explicit-commit-throw.any.js | Any errors in callbacks that run after an explicit commit will not stop the commit from being processed.",
+  "PASS -> FAIL  idb-explicit-commit.any.js | A committed transaction is inactive in future request callbacks."
+ ],
+ "{\"throwTerminates\":false}": [],
+ "{\"failureDooms\":false}": [],
+ "{\"serial\":false}": [
+  "OK -> TIMEOUT: undefined  open-request-queue.any.js (harness)",
+  "PASS -> TIMEOUT  open-request-queue.any.js | IndexedDB: open and delete requests are processed as a FIFO queue"
+ ],
+ "{\"dropNew\":false}": [],
+ "{\"committedOnly\":false}": [
+  "PASS -> FAIL  get-databases.any.js | Ensure that databases() doesn't pick up changes that haven't commited."
+ ],
+ "{\"abortFails\":false}": [
+  "PASS -> FAIL  abort-in-initial-upgradeneeded.any.js | An abort() in the initial onupgradeneeded sets version back to 0",
+  "PASS -> FAIL  fire-upgradeneeded-event-exception.any.js | Exception in upgradeneeded handler",
+  "PASS -> FAIL  fire-upgradeneeded-event-exception.any.js | Exception in upgradeneeded listener",
+  "PASS -> FAIL  fire-upgradeneeded-event-exception.any.js | Exception in upgradeneeded \"handleEvent\" lookup",
+  "PASS -> FAIL  fire-upgradeneeded-event-exception.any.js | Exception in upgradeneeded due to non-callable \"handleEvent\"",
+  "PASS -> FAIL  fire-upgradeneeded-event-exception.any.js | Exception in second upgradeneeded listener",
+  "PASS -> FAIL  fire-upgradeneeded-event-exception.any.js | Exception in first upgradeneeded listener, tx active in second",
+  "PASS -> FAIL  idbdatabase-deleteObjectStore-exception-order.any.js | IDBDatabase.deleteObjectStore exception order: InvalidStateError vs. TransactionInactiveError",
+  "PASS -> FAIL  idbfactory-open-error-properties.any.js | Properties of error event from failed open()",
+  "PASS -> FAIL  idbfactory-open-request-error.any.js | Properties of IDBOpenDBRequest during failed IDBFactory open()",
+  "OK -> TIMEOUT: undefined  idbfactory_open.any.js (harness)",
+  "PASS -> FAIL  idbfactory_open.any.js | IDBFactory.open() - error in version change transaction aborts open",
+  "PASS -> FAIL  idbfactory_open.any.js | Calling open() with version argument 1.5 should not throw.",
+  "PASS -> FAIL  idbfactory_open.any.js | Calling open() with version argument 9007199254740991 should not throw.",
+  "PASS -> FAIL  idbfactory_open.any.js | Calling open() with version argument undefined should not throw.",
+  "PASS -> TIMEOUT  idbfactory_open.any.js | IDBFactory.open() - error in upgradeneeded resets db",
+  "PASS -> FAIL  idbindex-rename-abort.any.js | IndexedDB index rename in aborted transaction",
+  "PASS -> FAIL  idbindex-rename-abort.any.js | IndexedDB index creation and rename in an aborted transaction",
+  "PASS -> FAIL  idbobjectstore-rename-abort.any.js | IndexedDB object store rename in aborted transaction",
+  "PASS -> FAIL  idbobjectstore-rename-abort.any.js | IndexedDB object store creation and rename in an aborted transaction",
+  "PASS -> FAIL  idbobjectstore_createIndex.any.js | Event order when unique constraint is triggered",
+  "PASS -> FAIL  idbobjectstore_createIndex.any.js | Event ordering for ConstraintError on request",
+  "PASS -> FAIL  idbrequest-onupgradeneeded.any.js | Abort transaction before deleting database in upgradeneeded handler",
+  "PASS -> FAIL  idbrequest-onupgradeneeded.any.js | Abort transaction after deleting database in upgradeneeded event handler",
+  "PASS -> FAIL  transaction-abort-generator-revert.any.js | The current number of a key generator is reverted when a versionchange transaction aborts",
+  "PASS -> FAIL  transaction-abort-index-metadata-revert.any.js | Created stores get their indexes marked as deleted after the transaction that created them aborts",
+  "PASS -> FAIL  transaction-abort-index-metadata-revert.any.js | Deleted stores get their indexes marked as not-deleted after the transaction that deleted them aborts",
+  "PASS -> FAIL  transaction-abort-index-metadata-revert.any.js | Created+deleted stores still have their indexes marked as deleted after the transaction aborts",
+  "PASS -> FAIL  transaction-abort-index-metadata-revert.any.js | Created indexes get marked as deleted after their transaction aborts",
+  "PASS -> FAIL  transaction-abort-index-metadata-revert.any.js | Deleted indexes get marked as not-deleted after the transaction aborts",
+  "PASS -> FAIL  transaction-abort-index-metadata-revert.any.js | Created+deleted indexes are still marked as deleted after their transaction aborts",
+  "PASS -> FAIL  transaction-abort-multiple-metadata-revert.any.js | Deleted indexes in newly created stores are still marked as deleted after the transaction aborts",
+  "PASS -> FAIL  transaction-abort-multiple-metadata-revert.any.js | Deleted indexes in deleted stores are still marked as not-deleted after the transaction aborts",
+  "PASS -> FAIL  transaction-abort-multiple-metadata-revert.any.js | Deleted indexes in created+deleted stores are still marked as deleted after their transaction aborts",
+  "PASS -> FAIL  transaction-abort-object-store-metadata-revert.any.js | Created stores get marked as deleted after their transaction aborts",
+  "PASS -> FAIL  transaction-abort-object-store-metadata-revert.any.js | Deleted stores get marked as not-deleted after the transaction aborts",
+  "PASS -> FAIL  transaction-abort-object-store-metadata-revert.any.js | Created+deleted stores are still marked as deleted after their transaction aborts",
+  "PASS -> FAIL  transaction-abort-object-store-metadata-revert.any.js | Un-instantiated deleted stores get marked as not-deleted after the transaction aborts",
+  "OK -> ERROR: Unhandled rejection: indexedDB.open should not succeed for an aborted versionchange transaction  upgrade-transaction-lifecycle-backend-aborted.any.js (harness)",
+  "PASS -> FAIL  upgrade-transaction-lifecycle-backend-aborted.any.js | in the abort event handler for a transaction aborted due to an unhandled request error",
+  "PASS -> FAIL  upgrade-transaction-lifecycle-backend-aborted.any.js | in a setTimeout(0) callback after the abort event is fired for a transaction aborted due to an unhandled request failure",
+  "OK -> ERROR: Unhandled rejection: indexedDB.open should not succeed for an aborted versionchange transaction  upgrade-transaction-lifecycle-user-aborted.any.js (harness)",
+  "PASS -> FAIL  upgrade-transaction-lifecycle-user-aborted.any.js | synchronously after abort() is called",
+  "PASS -> FAIL  upgrade-transaction-lifecycle-user-aborted.any.js | in a promise microtask after abort() is called, before the transaction abort event is fired",
+  "PASS -> FAIL  upgrade-transaction-lifecycle-user-aborted.any.js | in the abort event handler for a transaction aborted due to an abort() call",
+  "PASS -> FAIL  upgrade-transaction-lifecycle-user-aborted.any.js | in a setTimeout(0) callback after the abort event is fired for a transaction aborted due to an abort() call"
+ ],
+ "{\"positionalCount\":false}": [
+  "PASS -> FAIL  idbindex_getAll.any.js | maxCount=10",
+  "PASS -> FAIL  idbindex_getAll.any.js | maxCount=10 with null query",
+  "PASS -> FAIL  idbindex_getAllKeys.any.js | maxCount=10",
+  "PASS -> FAIL  idbindex_getAllKeys.any.js | maxCount=10 with null query",
+  "PASS -> FAIL  idbobjectstore_getAll.any.js | Test maxCount",
+  "PASS -> FAIL  idbobjectstore_getAll.any.js | Test maxCount with null query",
+  "PASS -> FAIL  idbobjectstore_getAllKeys.any.js | Test maxCount",
+  "PASS -> FAIL  idbobjectstore_getAllKeys.any.js | Test maxCount with null query"
+ ],
+ "{\"eager\":true}": [],
+ "{\"eager\":true,\"failureDooms\":false}": [
+  "PASS -> FAIL  idb-explicit-commit.any.js | Transactions that explicitly commit and have errors should abort."
+ ],
+ "{\"eager\":true,\"throwTerminates\":false}": []
+}

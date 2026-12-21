@@ -46,7 +46,7 @@ function refuseShared(x, seen = new Set()) {
   else if (types.isSet(x)) for (const v of x) refuseShared(v, seen);
   for (const k of Object.keys(x)) refuseShared(x[k], seen);
 }
-function clone(tx, value) {
+function clone(tx, value) { // The text leaves the transaction inactive if this throws; browsers don't (w3c/IndexedDB#490).
   command(16).u32(tx.id).u8(1).send();
   try { const c = structuredClone(value); refuseShared(c); return c; } finally { command(16).u32(tx.id).u8(0).send(); }
 }
@@ -57,14 +57,18 @@ let scheduled = false;
 const kick = () => { if (!scheduled) { scheduled = true; setImmediate(pump); } };
 const cleanup = () => { command(31).send(); };
 
+/** Lets the engine work until it has a task for script, or nothing more to do. */
+function step(tasks) {
+  for (;;) { const m = command(28).u8(tasks).send(), tag = m.u8(); if (tag !== 1) return [tag, m]; answer(m); }
+}
 function pump() {
-  let m = command(28).send(), tag = m.u8();
-  for (; tag === 1; m = command(28).send(), tag = m.u8()) answer(m);
+  const [tag, m] = step(true);
   if (tag === 0) { scheduled = false; collect(); return; }
   try {
     const outcome = TASKS[tag](m) ?? { threw: false, canceled: false };
     const aborted = command(30).u8(outcome.threw).u8(outcome.canceled).send().opt(() => 1);
     if (aborted) outcome.abortedBy?.();
+    step(false);   // now, not in the next turn: a timer could come first, and would change what the engine sees
   } finally { setImmediate(pump); }
 }
 
@@ -123,17 +127,18 @@ const TASKS = {
   7: (m) => { const c = connections.get(m.u32()); return c && fire(c, "versionchange", versions(m), IDBVersionChangeEvent); },
   8: (m) => fire(requests.get(m.u32()), "blocked", versions(m), IDBVersionChangeEvent),
   9: (m) => { // opened
-    const r = take(m.u32()), c = connect(m.u32(), r); settle(r, c.object, null); return fire(r, "success");
+    const r = take(m.u32()), c = connect(m.u32(), r); c.opened = true; if (c.closed) connections.delete(c.id);
+    settle(r, c.object, null); return fire(r, "success");
   },
-  10: (m) => { const r = take(m.u32()); settle(r, undefined, error(m.ascii(), "The database was not opened")); return fire(r, "error", { bubbles: true, cancelable: true }); },
+  10: (m) => { const r = take(m.u32()); if (r.connection) connections.delete(r.connection.id); settle(r, undefined, error(m.ascii(), "The database was not opened")); return fire(r, "error", { bubbles: true, cancelable: true }); },
   11: (m) => { const r = take(m.u32()); settle(r, undefined, null); return fire(r, "success", { oldVersion: m.u64(), newVersion: null }, IDBVersionChangeEvent); },
   12: (m) => { const id = m.u32(); promises.get(id)(m.list(() => ({ name: m.str(), version: m.u64() }))); promises.delete(id); },
 };
 const take = (id) => { const r = requests.get(id); requests.delete(id); return r; };
 function connect(id, request) {
   let c = connections.get(id);
-  if (!c) { c = new ConnectionState(id, request.name); wrap(IDBDatabase, c); connections.set(id, c); }
-  c.refresh(); return c;
+  if (!c) { c = new ConnectionState(id, request.name); wrap(IDBDatabase, c); connections.set(id, c); c.refresh(); request.connection = c; }
+  return c;
 }
 /** The transaction is over: keep what Lean last said about its stores. */
 function end(id) {
@@ -147,25 +152,26 @@ const readStores = (m) => m.list(() => ({
 }));
 
 // ---- Internal state of the objects.
-class RequestState extends Target { done = false; result = undefined; error = null; source = null; transaction = null; get parent() { return this.source ? this.transaction : null; } }
+// Fields are declared, because assigning a new one would run setters that a test (or a page) put on Object.prototype.
+class RequestState extends Target { name; read; connection; done = false; result = undefined; error = null; source = null; transaction = null; get parent() { return this.source ? this.transaction : null; } }
 class ConnectionState extends Target {
-  upgrade = null; closed = false;
+  id; name; version; stores; upgrade = null; opened = false; closed = false;
   constructor(id, name) { super(); this.id = id; this.name = name; }
   refresh() { const m = command(32).u32(this.id).send(); this.version = m.u64(); this.stores = readStores(m); }
   current() { if (this.upgrade) this.refresh(); return this; }
 }
 class TransactionState extends Target {
-  error = null; failure = null; over = false; openRequest = null; handles = new Map();
+  id; connection; mode; durability; stores; error = null; failure = null; over = false; openRequest = null; handles = new Map();
   constructor(id, connection, mode, durability) { super(); Object.assign(this, { id, connection, mode, durability }); }
   get parent() { return this.connection; }
   view() { return this.mode === "versionchange" && !this.over ? readStores(command(33).u32(this.id).send()) : this.stores; }
 }
-class StoreState { indexes = new Map(); constructor(id, tx) { this.id = id; this.tx = tx; } meta() { return this.tx.view().find((s) => s.id === this.id); } get store() { return this; } index = null; }
-class IndexState { constructor(id, store) { this.index = id; this.store = store; this.tx = store.tx; } meta() { return this.store.meta().indexes.find((i) => i.id === this.index); } }
-class RangeState { constructor(r) { Object.assign(this, r); } }
-class CursorState { key = undefined; primaryKey = undefined; value = undefined; }
-class RecordState {}
-class Factory {}
+class StoreState { object; id; tx; path; indexes = new Map(); index = null; constructor(id, tx) { this.id = id; this.tx = tx; } meta() { return this.tx.view().find((s) => s.id === this.id); } get store() { return this; } }
+class IndexState { object; index; store; tx; path; constructor(id, store) { this.index = id; this.store = store; this.tx = store.tx; } meta() { return this.store.meta().indexes.find((i) => i.id === this.index); } }
+class RangeState { object; lower; upper; lowerOpen; upperOpen; constructor(r) { Object.assign(this, r); } }
+class CursorState { object; id; source; direction; keyOnly; request; key = undefined; primaryKey = undefined; value = undefined; }
+class RecordState { object; key; primaryKey; value; }
+class Factory { object; }
 
 const source = (c, s) => c.u32(s.tx.id).u32(s.store.id).opt(s.index, (i) => c.u32(i));
 /** Checks that come before the arguments are converted. */
@@ -275,7 +281,7 @@ const eventVersions = new WeakMap();
 export class IDBVersionChangeEvent extends Event {
   constructor(type, init = {}) {
     need(arguments, 1, "IDBVersionChangeEvent"); super(type, init);
-    const v = init?.newVersion, o = init?.oldVersion, integer = (x) => { const n = Math.trunc(Number(x)); return Number.isFinite(n) ? ((n % 2 ** 64) + 2 ** 64) % 2 ** 64 : 0; };
+    const v = init?.newVersion, o = init?.oldVersion, integer = (x) => { let n = Math.trunc(Number(x)); return !Number.isFinite(n) ? 0 : (n %= 2 ** 64) < 0 ? n + 2 ** 64 : n + 0; };
     eventVersions.set(this, { old: o === undefined ? 0 : integer(o), new: v === undefined || v === null ? null : integer(v) });
   }
   get oldVersion() { return version(this).old; }
@@ -314,7 +320,7 @@ export class IDBDatabase extends EventTarget {
     queueMicrotask(() => process.nextTick(cleanup));
     return wrap(IDBTransaction, tx);
   }
-  close() { const c = slot(this, ConnectionState); command(4).u32(c.id).send(); kick(); }
+  close() { const c = slot(this, ConnectionState); command(4).u32(c.id).send(); c.closed = true; if (c.opened) connections.delete(c.id); kick(); }
   createObjectStore(name, options = {}) {
     const c = slot(this, ConnectionState); need(arguments, 1, "createObjectStore"); name = string(name);
     const d = dictionary(options), auto = !!d.autoIncrement; let path = d.keyPath; path = path === undefined || path === null ? null : strings(path);
@@ -458,10 +464,11 @@ export const indexedDB = wrap(IDBFactory, new Factory());
 export { Event, EventTarget };
 
 /**
- * Which readings of the spec to follow, for experiments: each `false` goes back to the text's own algorithm.
+ * Which readings of the spec to follow, for experiments: each `false` goes back to the text's own algorithm. `eager` only
+ * changes when the engine performs requests.
  * See `Opts` in lean/Idb/Tx.lean and lean/Idb/Connections.lean; `positionalCount` is in `getAll` above.
  */
-export function setReadings({ cleanupOnlyActive = true, throwTerminates = true, failureDooms = true, serial = true, dropNew = true, positionalCount = true }) {
+export function setReadings({ cleanupOnlyActive = true, throwTerminates = true, failureDooms = true, serial = true, dropNew = true, committedOnly = true, abortFails = true, eager = false, positionalCount = true }) {
   literal = !positionalCount;
-  command(38).u8([cleanupOnlyActive, throwTerminates, failureDooms, serial, dropNew].reduce((n, b, i) => n | (b << i), 0)).send();
+  command(38).u8([cleanupOnlyActive, throwTerminates, failureDooms, serial, dropNew, committedOnly, abortFails, eager].reduce((n, b, i) => n | (b << i), 0)).send();
 }

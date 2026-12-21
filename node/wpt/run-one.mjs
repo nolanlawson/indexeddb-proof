@@ -33,14 +33,26 @@ define("self", globalThis);
 define("location", new URL(`${file.includes(".https.") ? "https" : "http"}://web-platform.test/IndexedDB/${file.replace(/\.js$/, ".worker.html")}${variant}`));
 define("GLOBAL", { isWindow: () => false, isWorker: () => true, isShadowRealm: () => false });
 define("crossOriginIsolated", existsSync(`${path}.headers`));
-define("reportError", (error) => { if (globalThis.onerror) globalThis.onerror(`${error}`, "", 0, 0, error); tell("error", { message: `Uncaught ${error}`, error, filename: file, lineno: 0, colno: 0 }); });
-define("fetch", async (url) => new Response(readFileSync(ROOT + new URL(url, location).pathname)));
+define("reportError", (error) => {  if (process.env.DEBUG) console.error(error); if (globalThis.onerror) globalThis.onerror(`${error}`, "", 0, 0, error); tell("error", { message: `Uncaught ${error}`, error, filename: file, lineno: 0, colno: 0 }); });
+const realFetch = fetch;
+define("fetch", async (url) => (`${url}`.startsWith("blob:") ? realFetch(url) : new Response(readFileSync(ROOT + new URL(url, location).pathname))));
+// Node has blobs but not this older way to read them.
+define("FileReader", class FileReader extends EventTarget {
+  #read(promise) { promise.then((r) => { this.result = r; const e = new Event("loadend"); this.onload?.(e); this.onloadend?.(e); }, (e) => { this.error = e; this.onerror?.(new Event("error")); }); }
+  readAsArrayBuffer(blob) { this.#read(blob.arrayBuffer()); }
+  readAsText(blob) { this.#read(blob.text()); }
+});
+// structured-clone.any.js makes one of each of these while it loads. These classes are only names, so the subtests about
+// them fail, but the file's other subtests can run.
+for (const name of ["DOMMatrix", "DOMMatrixReadOnly", "DOMPoint", "DOMPointReadOnly", "DOMRect", "DOMRectReadOnly", "ImageData"])
+  if (!(name in globalThis)) define(name, class { static { Object.defineProperty(this, "name", { value: name }); } data = []; });
 process.on("uncaughtException", (e) => reportError(e));
 process.on("unhandledRejection", (reason) => tell("unhandledrejection", { reason }));
 
 // ---- Load the harness, the files that the test asks for, and the test, as classic scripts.
 const load = (p) => runInThisContext(readFileSync(p, "utf8"), { filename: p });
-const find = (src) => (src.startsWith("/") ? ROOT + src : resolve(dirname(path), src));
+// wptserve has this alias too.
+const find = (src) => (src === "/resources/WebIDLParser.js" ? `${ROOT}/resources/webidl2/lib/webidl2.js` : src.startsWith("/") ? ROOT + src : resolve(dirname(path), src));
 load(`${ROOT}/resources/testharness.js`);
 class DedicatedWorkerGlobalScope { static [Symbol.hasInstance](x) { return x === globalThis; } }  // idlharness.js asks; must come after testharness.js
 define("DedicatedWorkerGlobalScope", DedicatedWorkerGlobalScope);

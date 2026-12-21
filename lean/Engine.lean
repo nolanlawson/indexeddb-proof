@@ -8,10 +8,10 @@ behaviour is in `Idb.Tx`, `Idb.Data` and `Idb.Connections`. This file joins them
 result of each request, runs the checks at the start of the API's methods, and drives the "in parallel" steps.
 
 JS calls `step` once per task. It runs every parallel step that can run, then takes one task from the queue and gives
-back the event to dispatch. After the dispatch JS calls `after`. JS calls `cleanup` at the end of every microtask checkpoint.
+back the event to dispatch. After the dispatch JS calls `after`, and lets the parallel steps run again. JS calls `cleanup` at the end of every microtask checkpoint.
 
 Choices where the text allows several:
-* A transaction performs its next request only when the event of the one before has been dispatched.
+* A transaction performs its next request only when the event of the one before has been dispatched (unless `eager`).
 * A request on a transaction that stopped being active while its arguments were converted (a getter can call
   `abort()`) gives a TransactionInactiveError. The text would break an assertion.
 * "Clone" ends by making the transaction active, even if the value's getter aborted it. Here only if it is still inactive.
@@ -44,7 +44,7 @@ structure Cur where
   deriving Inhabited
 
 /-- Which event is being dispatched. -/
-inductive Now | nothing | request | upgradeneeded (t : Nat) | ended (t : Nat) | versionchange (req : Nat)
+inductive Now | nothing | request | upgradeneeded (t : Nat) | ended (t : Nat)
   deriving Inhabited
 
 structure Eng where
@@ -60,7 +60,7 @@ structure Eng where
 
 def noProg : Tx.Prog := ⟨[], [], []⟩
 
-def Eng.lift (e : Eng) (f : Tx.World → Tx.World) : Eng := { e with s := e.s.lift e.o f }
+def Eng.lift (e : Eng) (f : Tx.World → Tx.World) : Eng := { e with s := e.s.lift f }
 def Eng.new (e : Eng) : Eng × Nat := let (s, i) := e.s.new; ({ e with s }, i)
 
 /-- The table with a request's data, and its database. -/
@@ -95,12 +95,12 @@ def Eng.processed (e : Eng) (t r : Nat) (out : Out) : Eng :=
   let e := e.lift fun w =>
     let w := w.setTx t fun x => { x with
       doomed := x.doomed <|> (if x.st = .committing then res.error else none)
-      reqs := if schema then x.reqs.filter (·.id ≠ r)
+      -- A failed `createIndex` stays in the list, so that the transaction can't commit before the task that aborts it.
+      reqs := if schema && (committing || !failed) then x.reqs.filter (·.id ≠ r)
         else x.reqs.map fun q => if q.id = r then { q with result := some res } else q }
     if schema then w else w.queue [.deliver t r res]
   if schema then
-    let e := { e with work := e.work.erase r }
-    if failed && !committing then { e with s := e.s.push (.abortWith t .constraint) } else e
+    if failed && !committing then { e with s := e.s.push (.abortWith t .constraint) } else { e with work := e.work.erase r }
   else { e with outs := e.outs.insert r out }
 
 def dedupe (ks : List Key) : List Key :=
@@ -192,7 +192,7 @@ def txStep (e : Eng) (x : Tx.Tx) : Option (Eng × Option Question) := do
   if (Tx.land e.s.w x).isSome then
     return (e.lift fun w => (Tx.land w x).getD w, none)
   guard x.started
-  let r ← x.reqs.head?
+  let r ← if e.o.eager then x.reqs.find? (·.result.isNone) else x.reqs.head?
   guard r.result.isNone
   match e.question x.id r.id with
   | some q => return ({ e with need := some (x.id, r.id) }, some q)
@@ -255,18 +255,19 @@ def runTask (e : Eng) (task : Conn.Task) : Eng × Option Msg :=
   | .abortWith t x => (e.lift (Tx.abortTx · t (some x)), none)
   | t => (e, some (.task t))
 
-/-- All parallel steps, then one task that script can see. -/
-partial def step (e : Eng) : Eng × Msg :=
+/-- All parallel steps, then if `tasks` one task that script can see. -/
+partial def step (tasks : Bool) (e : Eng) : Eng × Msg :=
   match parallelStep e with
   | some (e, some q) => (e, .question q)
-  | some (e, none) => step e
+  | some (e, none) => step tasks e
   | none =>
+    if !tasks then (e, .idle) else
     match e.s.tasks with
     | [] => (e, .idle)
-    | t :: tasks =>
-      match runTask { e with now := .nothing, s := { e.s with tasks } } t with
+    | t :: rest =>
+      match runTask { e with now := .nothing, s := { e.s with tasks := rest } } t with
       | (e, some m) => (e, m)
-      | (e, none) => step e
+      | (e, none) => step tasks e
 
 /-- The rest of the task, after the event has been dispatched. -/
 def Eng.after (e : Eng) (threw canceled : Bool) : Eng × Option (Nat × Option Tx.Err) :=
@@ -277,7 +278,7 @@ def Eng.after (e : Eng) (threw canceled : Bool) : Eng × Option (Nat × Option T
   let e := match e.now with
     | .upgradeneeded t => { e with s := e.s.afterUpgradeNeeded e.o t threw }
     | .ended t => { e with
-        s := { e.s with txs := e.s.txs.filter (·.id ≠ t), conns := e.s.conns.filter fun c => !e.s.closed c.id }
+        s := e.s.forget t
         cursors := if e.cursors.isEmpty then e.cursors else e.cursors.filter fun _ c => c.tx ≠ t }
     | _ => e
   ({ e with now := .nothing }, e.s.tasks.findSome? fun
@@ -618,7 +619,7 @@ def command : R (M (Out8 → Out8)) := do
   | 2 => let n ← name; return id (openDb n none true)
   | 3 => return id do
       let (e, r) := (← get).new
-      set { e with s := e.s.push (.databases r e.s.list) }
+      set { e with s := e.s.push (.databases r (e.s.list e.o)) }
       return r
   | 4 => let c ← u32; return unit (modify fun e => { e with s := e.s.close c })
   | 5 =>
@@ -665,7 +666,7 @@ def command : R (M (Out8 → Out8)) := do
   | 25 => let c ← u32; return id (cursorDelete c)
   | 26 => let t ← u32; return unit (instr (.commit t))
   | 27 => let t ← u32; return unit (instr (.abort t))
-  | 28 => return do let (e, m) := step (← get); set e; return wmsg m
+  | 28 => let tasks ← bool; return do let (e, m) := step tasks (← get); set e; return wmsg m
   | 29 =>
     let v ← u32; let iks ← list indexKey
     return unit (modify fun e => match e.need with | some (t, r) => e.perform t r v iks | none => e)
@@ -697,7 +698,7 @@ def command : R (M (Out8 → Out8)) := do
     let bits ← u8
     let b (i : Nat) := bits.testBit i
     return unit (modify fun e => { e with o := {
-      tx := { cleanupOnlyActive := b 0, throwTerminates := b 1, failureDooms := b 2 }, serial := b 3, dropNew := b 4 } })
+      tx := { cleanupOnlyActive := b 0, throwTerminates := b 1, failureDooms := b 2 }, serial := b 3, dropNew := b 4, committedOnly := b 5, abortFails := b 6, eager := b 7 } })
   | _ => return fail "UnknownError"
 
 initialize engine : IO.Ref Eng ← IO.mkRef {}

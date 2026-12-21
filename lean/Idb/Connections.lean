@@ -15,9 +15,14 @@ Deviations from the text. Those with a flag in `Opts` can be switched back to th
   the connection queue waits only for that flag, so literally it goes ahead during the upgrade. The section
   "Connection queues" says that each request "must run to completion" first; that is what `serial` does.
 * `dropNew`: aborting the upgrade that created a database leaves it behind with version 0. Then `open(name)`
-  without a version gives a connection of version 0 and no upgrade. With `dropNew` the database is removed.
-* "If request's error is set" (step 10.8 of opening): nothing ever sets that error when the upgrade aborts. It is
-  read as "if the upgrade transaction was aborted"; otherwise an aborted upgrade would open successfully.
+  without a version gives a connection of version 0 and no upgrade. With `dropNew` the database is removed
+  when the open request fails. (Removing it during the abort would be too early: WPT expects `createObjectStore()`
+  right after `abort()` to find the database's upgrade transaction.)
+* `committedOnly`: "upgrade a database" sets the database's version before `upgradeneeded`, and `databases()` reads it, so
+  literally `databases()` shows an upgrade that may still abort. WPT (`get-databases.any.js`) wants the version from
+  before the upgrade, and a database that is being created left out.
+* `abortFails`: "If request's error is set" (step 10.8 of opening): nothing sets that error when the upgrade aborts
+  (w3c/IndexedDB#473). It is read as "if the upgrade transaction was aborted"; otherwise an aborted upgrade would open successfully.
 * The lifetime section's automatic commit must not apply to an upgrade transaction before its `upgradeneeded` event
   has fired, although it is inactive and has no requests by then. `TxInfo.fired` records that.
 * "Forced" closing, storage errors and quota aren't modelled. There is one storage key. -/
@@ -119,9 +124,13 @@ structure Opts where
   tx : Tx.Opts := Tx.amended
   serial : Bool := true
   dropNew : Bool := true
+  committedOnly : Bool := true
+  abortFails : Bool := true
+  /-- Not a reading of the text but a schedule: perform requests as early as possible, instead of one per event. -/
+  eager : Bool := false
   deriving Repr
 
-def literal : Opts := { tx := Tx.literal, serial := false, dropNew := false }
+def literal : Opts := { tx := Tx.literal, serial := false, dropNew := false, committedOnly := false, abortFails := false }
 
 structure State where
   w : Tx.World := { stores := [], main := [] }
@@ -158,6 +167,11 @@ def closed (s : State) (c : Nat) : Bool :=
   | none => true
   | some x => x.closePending && s.txs.all fun i => i.conn ≠ c || s.stateOf i.id = .finished
 
+def forgetClosed (s : State) : State :=
+  { s with conns := s.conns.filter fun c => !s.closed c.id || s.txs.any fun i => i.conn = c.id }
+/-- A transaction's last event has been dispatched. -/
+def forget (s : State) (t : Nat) : State := { s with txs := s.txs.filter (·.id ≠ t) }.forgetClosed
+
 /-! ## Aborting -/
 
 /-- "Abort an upgrade transaction", steps 5 and 6: the handles afterwards. A handle of a store or index that existed
@@ -170,7 +184,7 @@ def revertHandles (before now : List StoreMeta) : List StoreMeta :=
         (h.indexes.filter fun i => old.indexes.all (·.id ≠ i.id)).map ({ · with deleted := true }) }
 
 /-- Undoes everything a transaction did to the database, as part of "abort a transaction". -/
-def rollback (o : Opts) (s : State) (t : Nat) : State :=
+def rollback (s : State) (t : Nat) : State :=
   match s.info? t with
   | none => s
   | some i =>
@@ -183,8 +197,7 @@ def rollback (o : Opts) (s : State) (t : Nat) : State :=
         let s := { s with queue := s.queue.map fun (r : OpenReq) => match r.stage with
           | .upgrading t' _ => if t' = t then { r with stage := Stage.upgrading t true } else r
           | _ => r }
-        if o.dropNew && old.version = 0 then { s with dbs := s.dbs.filter (·.id ≠ i.db) }
-        else s.setDb i.db fun d => { old with upgradeTx := d.upgradeTx }
+        s.setDb i.db fun d => { old with upgradeTx := d.upgradeTx }
       else s.setDb i.db fun d => { d with tables := d.tables.map fun x =>
         if x.id ∈ i.scope then (old.tables.find? (·.id = x.id)).getD x else x }
 
@@ -196,19 +209,19 @@ def mergeTasks : List Task → List Tx.Task → List Task
   | c :: old, new => c :: mergeTasks old new
 
 /-- Runs a function of `Idb.Tx`, and rolls back the transactions that it aborted. -/
-def lift (o : Opts) (s : State) (f : Tx.World → Tx.World) : State :=
+def lift (s : State) (f : Tx.World → Tx.World) : State :=
   let w := f { s.w with tasks := s.tasks.filterMap fun | .tx t => some t | _ => none }
   let aborted := w.txs.filterMap fun x =>
     if x.st = .finished && w.tasks.any (fun | .abortEvent t _ => t = x.id | _ => false) then some x.id else none
   let s := { s with
     w := { w with tasks := [], log := [], txs := w.txs.filter (·.st ≠ .finished) }
     tasks := mergeTasks s.tasks w.tasks }
-  aborted.foldl (rollback o) s
+  aborted.foldl rollback s
 
 /-! ## Opening, closing, deleting -/
 
 /-- "Close a database connection". Its waiting is `closed`. -/
-def close (s : State) (c : Nat) : State := s.setConn c ({ · with closePending := true })
+def close (s : State) (c : Nat) : State := (s.setConn c ({ · with closePending := true })).forgetClosed
 
 /-- The request has been processed, and a task tells script about it. -/
 def finish (s : State) (r : OpenReq) (t : Task) : State :=
@@ -223,7 +236,7 @@ def announce (s : State) (r : OpenReq) (old : Nat) (new : Option Nat) (others : 
 /-- "Upgrade a database", up to its last "wait". -/
 def upgrade (o : Opts) (s : State) (r : OpenReq) (d : Database) (version : Nat) : State :=
   let (s, t) := s.new
-  let s := s.lift o fun w => (Tx.runInstr ⟨[], [], []⟩ o.tx w (.openTx t)).setTx t fun x =>
+  let s := s.lift fun w => (Tx.runInstr ⟨[], [], []⟩ o.tx w (.openTx t)).setTx t fun x =>
     { x with st := .inactive, cleanup := false, started := true, startQueued := true }
   let info : TxInfo := {
     id := t, conn := r.conn, db := d.id, mode := .versionchange
@@ -276,20 +289,25 @@ def advance (o : Opts) (s : State) (r : OpenReq) : Option State :=
       if r.delete then some ({ s with dbs := s.dbs.filter (·.id ≠ d.id) }.finish r (.deleted r.id d.version))
       else some (s.upgrade o r d (r.version.getD 1))
   | .upgrading t aborted =>
-    if s.stateOf t ≠ .finished then none
-    else if s.closed r.conn then some (s.finish r (.openFailed r.id "AbortError"))
-    else if aborted then some ((s.close r.conn).finish r (.openFailed r.id "AbortError"))
+    if s.stateOf t ≠ .finished then none else
+    let s := if aborted && o.dropNew then { s with dbs := s.dbs.filter fun d => d.name ≠ r.name || d.version ≠ 0 } else s
+    if s.closed r.conn then some (s.finish r (.openFailed r.id "AbortError"))
+    else if aborted && o.abortFails then some ((s.close r.conn).finish r (.openFailed r.id "AbortError"))
     else some (s.finish r (.opened r.id r.conn))
 
 /-- The end of the task that fires `upgradeneeded`. The automatic commit is left to the lifetime section's rule. -/
 def afterUpgradeNeeded (o : Opts) (s : State) (t : Nat) (threw : Bool) : State :=
   let s := s.setInfo t ({ · with fired := true })
   if s.stateOf t ≠ .active then s else
-  let s := s.lift o (·.setTx t ({ · with st := .inactive }))
-  if threw then s.lift o (Tx.abortTx · t (some .abort)) else s
+  let s := s.lift (·.setTx t ({ · with st := .inactive }))
+  if threw then s.lift (Tx.abortTx · t (some .abort)) else s
 
 /-- `databases()`: those with version 0 are left out. -/
-def list (s : State) : List (Name × Nat) := (s.dbs.filter (·.version ≠ 0)).map fun d => (d.name, d.version)
+def list (o : Opts) (s : State) : List (Name × Nat) :=
+  let version (d : Database) := match (d.upgradeTx.bind s.info?).bind (·.before) with
+    | some old => if o.committedOnly then old.version else d.version
+    | none => d.version
+  (s.dbs.map fun d => (d.name, version d)).filter (·.2 ≠ 0)
 
 end State
 end Idb.Conn
