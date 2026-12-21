@@ -501,4 +501,237 @@ theorem place_case {p o S0 w w'} (h : DInv p o S0 w) (g : Good p o w w') {r} {d 
     · rename_i e; subst e; cases hx'; exact ⟨x, hx, rfl, rfl, rfl, by simp⟩
     · exact ⟨x', hx', rfl, rfl, rfl, id⟩
 
+/-! ## Exclusivity, used -/
+
+theorem before_of_split {I1 I2 : List Nat} {u v} (hn : (I1 ++ u :: I2).Nodup) (hv : v ∈ I2) :
+    Before (I1 ++ u :: I2) u v := by
+  have h1 : u ∉ I1 := fun hu => (List.nodup_append.1 hn).2.2 u hu u (.head _) rfl
+  have h2 : v ∉ I1 := fun hv' => (List.nodup_append.1 hn).2.2 v hv' v (.tail _ hv) rfl
+  have h3 : u ≠ v := fun e => (List.nodup_cons.1 (List.nodup_append.1 hn).2.1).1 (e ▸ hv)
+  refine ⟨by simp, by simp [hv], ?_⟩
+  rw [List.idxOf_append, List.idxOf_append, if_neg h1, if_neg h2, List.idxOf_cons, List.idxOf_cons]
+  simp [h3]
+
+theorem before_total {I : List Nat} {t u} (ht : t ∈ I) (hu : u ∈ I) (h : t ≠ u) : Before I t u ∨ Before I u t := by
+  have e1 := List.getElem_idxOf (List.idxOf_lt_length_of_mem ht)
+  have e2 := List.getElem_idxOf (List.idxOf_lt_length_of_mem hu)
+  rcases Nat.lt_or_ge (I.idxOf t) (I.idxOf u) with c | c
+  · exact .inl ⟨ht, hu, c⟩
+  · rcases Nat.lt_or_ge (I.idxOf u) (I.idxOf t) with c' | c'
+    · exact .inr ⟨hu, ht, c'⟩
+    · have : I.idxOf t = I.idxOf u := by omega
+      exact absurd (e1.symm.trans (by simp only [this]; exact e2)) h
+
+theorem started_queued {p o x T L} (k : TxOk p o x T L) (h : x.started = true) : x.startQueued = true := by
+  have := k.starts; cases e : x.startQueued <;> simp_all
+
+/-- Two transactions that may both still be undone can run together. -/
+theorem DInv.compat {p o S0 w} (h : DInv p o S0 w) {t u x y} (hx : w.tx t = some x) (hy : w.tx u = some y) (htu : t ≠ u)
+    (hxs : x.started = true) (hys : y.started = true) (hxo : ¬ Over x) (hyo : ¬ Over y) : Compat p t u := by
+  rcases before_total (tx_ids hx) (tx_ids hy) htu with hb | hb
+  · exact (h.excl t u x y hb hx hy (started_queued (h.j.inv.tx u y hy) hys)).resolve_left hxo
+  · exact ((h.excl u t y x hb hy hx (started_queued (h.j.inv.tx t x hx) hxs)).resolve_left hyo).symm
+
+theorem ran_started {p o x T L} (b : Books p o x T L) {r} (hr : r ∈ x.ran.map (·.1)) : x.started = true := by
+  cases e : x.started
+  · simp [(b.new e).1] at hr
+  · rfl
+
+theorem seg_tx {w : World} {t r} (hr : r ∈ (seg w t).map (·.1)) : ∃ x, w.tx t = some x ∧ r ∈ x.ran.map (·.1) := by
+  unfold seg at hr; split at hr
+  · rename_i x hx; exact ⟨x, hx, hr⟩
+  · cases hr
+
+theorem ran_defined {p o S0 w} (hS : p.Scoped) (h : DInv p o S0 w) {I : List Nat} (f : Nat → List (Nat × Res))
+    (hf : ∀ t, f t = [] ∨ f t = seg w t) : ∀ r ∈ (I.flatMap f).map (·.1), (p.reqs[r]?).isSome := by
+  intro r hr
+  simp only [List.map_flatMap, List.mem_flatMap] at hr
+  obtain ⟨t, -, hr⟩ := hr
+  rcases hf t with e | e <;> rw [e] at hr
+  · cases hr
+  · obtain ⟨x, hx, hr⟩ := seg_tx hr
+    obtain ⟨d, -, h1, -⟩ := ran_kinds hS (h.j.books t x hx) hr
+    simp [h1]
+
+/-! ## A request is performed -/
+
+theorem executed_stores {w : World} {x r d s' res} (hP : Backend.perform d.store d.op (getStore w.stores d.store) = (s', res)) :
+    (executedWorld w x r d).stores = setStore w.stores d.store s' := by
+  unfold executedWorld; rw [hP]; rfl
+
+theorem executed_tx' {w : World} {x r d s' res t} (hx : w.tx x.id = some x)
+    (hP : Backend.perform d.store d.op (getStore w.stores d.store) = (s', res)) :
+    (executedWorld w x r d).tx t = if t = x.id then
+      some (x.executed r res (if Backend.isRead d.op then [] else [(d.store, Backend.diff (getStore w.stores d.store) s')]))
+      else w.tx t := by
+  rw [executed_tx hx, hP]
+
+theorem executed_ids {w : World} {x r d} : (executedWorld w x r d).ids = w.ids := by
+  unfold executedWorld; exact ids_setTx (w := { w with stores := _ }) (fun _ => rfl)
+
+theorem execute_case {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : ∀ n, Ok n (getStore S0 n))
+    (h : DInv p o S0 w) (g : Good p o w w') {y q d} (hy : w.tx y.id = some y) (hys : y.started = true)
+    (hfin : y.st ≠ .finished) (hq : q ∈ y.reqs)
+    (hres : q.result = none) (hd : p.reqs[q.id]? = some d) (he : w' = executedWorld w y q.id d) : Data3 p o S0 w' := by
+  subst he
+  have k := h.j.inv.tx _ _ hy
+  have b := h.j.books _ _ hy
+  obtain ⟨⟨s', res⟩, hP⟩ : ∃ P, Backend.perform d.store d.op (getStore w.stores d.store) = P := ⟨_, rfl⟩
+  have hstores := executed_stores (x := y) (r := q.id) hP
+  have htx := fun t => executed_tx' (r := q.id) (t := t) hy hP
+  have hids : (executedWorld w y q.id d).ids = w.ids := executed_ids
+  have hwait : q.id ∈ y.waiting := List.mem_map_of_mem (List.mem_filter.2 ⟨hq, by simp [hres]⟩)
+  have hdead : y.dead = false := by
+    cases e : y.dead
+    · rfl
+    · simp [(b.dead e).2.2.1] at hwait
+  have hyo : ¬ Over y := by
+    rintro (⟨hf, -⟩ | hd')
+    · exact hfin hf
+    · simp [hdead] at hd'
+  have hcomp : Task.complete y.id ∉ w.tasksOf y.id ∧ Ev.complete y.id ∉ w.endingsOf y.id := by
+    constructor <;> intro c
+    · have := (k.completed (.inl c)).2.1 q hq; simp [hres] at this
+    · have := (k.completed (.inr c)).2.1 q hq; simp [hres] at this
+  have hlive : Live y (w.tasksOf y.id) (w.endingsOf y.id) := ⟨hys, hyo, .inl hcomp⟩
+  -- the request and its transaction
+  obtain ⟨d0, yd, h1, h2, h3⟩ := k.known q hq
+  cases hd.symm.trans h1
+  have hm : d.store ∈ yd.scope := hS d (List.mem_of_getElem? hd) yd (h2 ▸ h3)
+  have hkind : yd.rw = true ∨ Backend.isRead d.op = true := by
+    obtain ⟨d1, td1, e1, -, e3, e4⟩ := b.kinds q.id (b.reqs.subset (List.mem_map_of_mem hq))
+    cases hd.symm.trans e1; cases h3.symm.trans e3; exact e4
+  -- segments
+  obtain ⟨I1, I2, hI⟩ := ids_split (tx_ids hy)
+  have hnd : (I1 ++ y.id :: I2).Nodup := hI ▸ h.j.inv.nodup
+  have hsegu : seg (executedWorld w y q.id d) y.id = y.ran ++ [(q.id, res)] := by
+    simp [seg, htx, Tx.executed]
+  have hsego : ∀ t, t ≠ y.id → seg (executedWorld w y q.id d) t = seg w t := fun t ht => by
+    simp only [seg, htx, ht, ite_false]
+  have hran : w.ran = I1.flatMap (seg w) ++ y.ran ++ I2.flatMap (seg w) := by
+    unfold World.ran; rw [hI, flatMap_split hnd (seg w) (seg w) (fun _ _ => rfl), seg_some hy]
+  have hran' : (executedWorld w y q.id d).ran = I1.flatMap (seg w) ++ (y.ran ++ [(q.id, res)]) ++ I2.flatMap (seg w) := by
+    unfold World.ran; rw [hids, hI, flatMap_split hnd _ (seg w) hsego, hsegu]
+  -- the later transactions do not see the request
+  have hB : ∀ r ∈ (I2.flatMap (seg w)).map (·.1), ∃ d' zd, p.reqs[r]? = some d' ∧ p.txs[d'.tx]? = some zd ∧
+      d'.store ∈ zd.scope ∧ (zd.rw = true ∨ Backend.isRead d'.op = true) ∧ Compat p y.id d'.tx := by
+    intro r hr
+    simp only [List.map_flatMap, List.mem_flatMap] at hr
+    obtain ⟨v, hv, hr⟩ := hr
+    obtain ⟨z, hz, hr⟩ := seg_tx hr
+    have bz := h.j.books v z hz
+    obtain ⟨d', zd, e1, e2, e3, e4, e5⟩ := ran_kinds hS bz hr
+    rw [tx_id hz] at e2 e3
+    refine ⟨d', zd, e1, e2 ▸ e3, e4, e5, ?_⟩
+    rw [e2]
+    have hb : Before w.ids y.id v := by rw [hI]; exact before_of_split hnd hv
+    exact (h.excl _ _ y z hb hy hz (started_queued (h.j.inv.tx v z hz) (ran_started bz hr))).resolve_left hyo
+  have hapart : Apart p d ((I2.flatMap (seg w)).map (·.1)) := by
+    by_cases hr : Backend.isRead d.op = true
+    · refine .inr ⟨hr, fun r hr' d' hd' e => ?_⟩
+      obtain ⟨d'', zd, e1, e2, e3, e4, e5⟩ := hB r hr'
+      cases hd'.symm.trans e1
+      rcases e5 yd zd h3 e2 with ⟨-, hz⟩ | hz
+      · rcases e4 with e4 | e4
+        · simp [hz] at e4
+        · exact e4
+      · exact absurd (e ▸ e3) (hz _ hm)
+    · have hw : yd.rw = true := hkind.resolve_right hr
+      refine .inl fun r hr' d' hd' e => ?_
+      obtain ⟨d'', zd, e1, e2, e3, -, e5⟩ := hB r hr'
+      cases hd'.symm.trans e1
+      rcases e5 yd zd h3 e2 with ⟨hz, -⟩ | hz
+      · simp [hz] at hw
+      · exact hz _ hm (e ▸ e3)
+  -- the data before and after
+  have hA := replay_insert L (S := S0) (A := (I1.flatMap (seg w) ++ y.ran).map (·.1)) hd hapart
+  have hsame := h.same
+  have hres0 := h.res
+  rw [hran] at hsame hres0
+  simp only [List.map_append, List.append_assoc] at hA hsame hres0
+  have hold : getStore (replay p S0 ((I1.flatMap (seg w)).map (·.1) ++ (y.ran.map (·.1) ++ (I2.flatMap (seg w)).map (·.1)))).1 d.store =
+      getStore w.stores d.store := (hsame d.store).1.symm
+  rw [hold, hP] at hA
+  have hAseg : ∀ r ∈ (I1.flatMap (seg w) ++ y.ran).map (·.1), (p.reqs[r]?).isSome := by
+    intro r hr
+    simp only [List.map_append, List.mem_append] at hr
+    rcases hr with hr | hr
+    · exact ran_defined hS h (seg w) (fun _ => .inr rfl) r hr
+    · obtain ⟨d', -, e1, -⟩ := ran_kinds hS b hr; simp [e1]
+  have hlen := replay_length (S := S0) hAseg
+  -- the results
+  have hres1 : (replay p S0 ((I1.flatMap (seg w) ++ y.ran).map (·.1))).2 = I1.flatMap (seg w) ++ y.ran ∧
+      (replay p (replay p S0 ((I1.flatMap (seg w) ++ y.ran).map (·.1))).1 ((I2.flatMap (seg w)).map (·.1))).2 =
+        I2.flatMap (seg w) := by
+    have e := hres0
+    have e2 : ((I1.flatMap (seg w)).map (·.1) ++ (y.ran.map (·.1) ++ (I2.flatMap (seg w)).map (·.1))) =
+        (I1.flatMap (seg w) ++ y.ran).map (·.1) ++ (I2.flatMap (seg w)).map (·.1) := by simp
+    rw [e2, replay_append] at e
+    simp only at e
+    rw [show I1.flatMap (seg w) ++ (y.ran ++ I2.flatMap (seg w)) = (I1.flatMap (seg w) ++ y.ran) ++ I2.flatMap (seg w) by simp] at e
+    exact List.append_inj e (by rw [hlen]; simp)
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hstores, hran']
+    have := (hsame.set d.store s').trans hA.1
+    simpa using this
+  · rw [hran']
+    have := hA.2
+    simp only [List.map_append] at hres1
+    rw [hres1.1, hres1.2] at this
+    simpa using this
+  · intro t x' a n hx' hlv ha hrw hn
+    rw [hstores]
+    have hok : Ok d.store (getStore w.stores d.store) := by rw [(h.same d.store).1]; exact replay_ok L h0 _
+    by_cases htu : t = y.id
+    · subst htu
+      rw [htx, if_pos rfl] at hx'
+      cases hx'
+      have hrb : (executedWorld w y q.id d).ranBut y.id = w.ranBut y.id := by
+        unfold World.ranBut; rw [hids]
+        exact flatMap_congr' fun t' _ => by
+          split
+          · rfl
+          · rename_i e; rw [hsego t' e]
+      rw [hrb, ← h.own y.id y a n hy hlive ha hrw hn]
+      unfold undone; split
+      · simp only [Tx.executed]
+        by_cases hr : Backend.isRead d.op = true
+        · have : s' = getStore w.stores d.store := by
+            have := L.read (n := d.store) (s := getStore w.stores d.store) hr; rw [hP] at this; exact this
+          rw [if_pos hr, List.nil_append, this]
+          exact (Same.undo same_set_self _ n).1
+        · rw [if_neg hr]
+          have := undo_step L (S := w.stores) (m := d.store) (op := d.op) (j := y.journal) hok
+          simp only [hP] at this
+          exact (this n).1
+      · simp only [Tx.executed]
+        refine restore_mem ?_ hasStore_setStore
+        rw [h.full _ _ hy hys hdead hcomp.1 hcomp.2 a ha hrw]; exact hn
+    · rw [htx, if_neg htu] at hx'
+      obtain ⟨x3, hx3, -, ax⟩ := g.act t x' hx'
+      rw [htx, if_neg htu] at hx3
+      cases hx3.symm.trans hx'
+      have hlv0 := hlv.back ax hlv.1 id
+      have hc := h.compat hx' hy htu hlv.1 hys hlv0.2.1 hyo
+      have hne : d.store ≠ n := by
+        rcases hc a yd ha h3 with ⟨hw, -⟩ | hc
+        · simp [hw] at hrw
+        · intro e; exact hc n hn (e ▸ hm)
+      rw [undone_congr (set_other hne) hasStore_setStore, h.own t x' a n hx' hlv0 ha hrw hn]
+      have hsplit : ∀ (W : World) (f : Nat → List (Nat × Res)), W.ids = w.ids → (∀ t', t' ≠ y.id → seg W t' = seg w t') →
+          seg W y.id = f y.id →
+          W.ranBut t = (I1.flatMap fun t' => if t' = t then [] else seg w t') ++ f y.id ++
+            (I2.flatMap fun t' => if t' = t then [] else seg w t') := by
+        intro W f hW hs hf
+        unfold World.ranBut; rw [hW, hI]
+        rw [flatMap_split hnd _ (fun t' => if t' = t then [] else seg w t') (fun t' e => by simp only [hs t' e])]
+        simp only [Ne.symm htu, ite_false, hf]
+      rw [hsplit _ (fun _ => y.ran ++ [(q.id, res)]) hids hsego hsegu, hsplit w (fun _ => y.ran) rfl (fun _ _ => rfl) (seg_some hy)]
+      simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc]
+      have := replay_remove_at L (p := p) (S := S0) (n := n)
+        (A := (I1.flatMap fun t' => if t' = t then [] else seg w t').map (·.1) ++ y.ran.map (·.1)) (X := [q.id])
+        (B := (I2.flatMap fun t' => if t' = t then [] else seg w t').map (·.1))
+        (fun r hr d' hd' e => by simp at hr; subst hr; cases hd.symm.trans hd'; exact absurd e hne)
+      simpa using this.symm
+
 end Idb.Tx
