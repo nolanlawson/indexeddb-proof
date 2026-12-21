@@ -134,4 +134,109 @@ theorem evOk_step {p o w w'} (hj : JInv p o w) (hw : w' ∈ next p o w) (h : EvO
       rw [hqr, hd] at e1; cases e1
       exact ⟨x', by rw [e2]; exact hx', hd'⟩
 
+theorem Reachable.placedOk {p o S0 w} (h : Reachable p o S0 w) : PlacedOk p w := by
+  induction h with
+  | init => exact ⟨by simp [Tx.init], fun t x hx => by simp [Tx.init, World.tx] at hx⟩
+  | step hr hw ih => exact placedOk_step hr.jinv.inv hw ih
+
+theorem Reachable.evOk {p o S0 w} (h : Reachable p o S0 w) : EvOk p w := by
+  induction h with
+  | init => exact ⟨by simp [Tx.init], by simp [Tx.init], by simp [Tx.init]⟩
+  | step hr hw ih => exact evOk_step hr.jinv hw ih
+
+/-! ## The end -/
+
+omit [Backend] in
+theorem flatMap_filter {α β} (l : List α) (c : α → Bool) (f : α → List β) :
+    (l.filter c).flatMap f = l.flatMap fun a => if c a then f a else [] := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => by_cases h : c a <;> simp [List.filter_cons, h, ih]
+
+theorem complete_any {w : World} {t} :
+    (w.log.any fun | .complete t' => t' = t | _ => false) = true ↔ Ev.complete t ∈ w.log := by
+  simp only [List.any_eq_true]
+  constructor
+  · rintro ⟨e, he, h⟩
+    cases e <;> simp at h
+    subst h; exact he
+  · intro h; exact ⟨_, h, by simp⟩
+
+theorem complete_endings {w : World} {t} : Ev.complete t ∈ w.endingsOf t ↔ Ev.complete t ∈ w.log := by
+  simp [World.endingsOf, isEnding]
+
+/-- When every transaction has finished, what ran is the completed transactions' requests, one transaction after another. -/
+theorem ran_serial {p o S0 w} (ht : o.throwTerminates = true) (h : Reachable p o S0 w) (hf : ∀ x ∈ w.txs, x.st = .finished) :
+    w.ran.map (·.1) = w.serial p := by
+  have j := h.jinv
+  have pl := h.placedOk
+  unfold World.ran World.serial World.completed
+  rw [List.map_flatMap, flatMap_filter]
+  refine flatMap_congr' fun t hti => ?_
+  obtain ⟨x, hx⟩ := tx_of_ids j.inv.nodup hti
+  have b := j.books t x hx
+  have k := j.inv.tx t x hx
+  simp only [seg, hx, ← pl.2 t x hx]
+  have e := tx_id hx
+  subst e
+  split
+  · rename_i hc0
+    have hc : Ev.complete x.id ∈ w.log := complete_any.1 hc0
+    have hc' : Task.complete x.id ∈ w.tasksOf x.id ∨ Ev.complete x.id ∈ w.endingsOf x.id := .inr (complete_endings.2 hc)
+    cases hd : x.dead
+    · rw [b.live hd]
+      have : x.waiting = [] := by
+        unfold Tx.waiting
+        rw [List.map_eq_nil_iff, List.filter_eq_nil_iff]
+        intro q hq; have := (k.completed hc').2.1 q hq; cases e : q.result <;> simp_all
+      simp [this]
+    · rw [(b.dead hd).1, b.deadCompleted ht hc' hd]; rfl
+  · rename_i hc0
+    have hc : Ev.complete x.id ∉ w.log := fun c => hc0 (complete_any.2 c)
+    rcases b.finished (hf x (tx_mem hx)) with hd | ⟨hc', -⟩
+    · rw [(b.dead hd).1]; rfl
+    · exact absurd (complete_endings.1 hc') hc
+
+/-- Part 2, for any stores that obey `Laws Ok`. Undoing a recorded change gives the old store back only for a well-formed
+store (`Laws.undo`), so when aborts undo the log, the initial stores must be well formed. -/
+theorem addsUp_of {Ok} (L : Laws Ok) {o : Opts} (ht : o.throwTerminates = true)
+    (hmode : o.undoLog = true ∨ o.cleanupOnlyActive = true) :
+    ∀ p stores w, p.Scoped → (o.undoLog = true → ∀ n, Ok n (getStore stores n)) → Reachable p o stores w →
+      (∀ x ∈ w.txs, x.st = .finished) →
+    (∀ n, getStore w.stores n = getStore (replay p stores (w.serial p)).1 n) ∧
+    ∀ r ∈ w.serial p,
+      (∀ res, Ev.success r res ∈ w.log → (r, res) ∈ (replay p stores (w.serial p)).2) ∧
+      (∀ e, Ev.error r e ∈ w.log → (r, .err e) ∈ (replay p stores (w.serial p)).2) := by
+  intro p stores w hS h0 h hf
+  have d := h.dinv L hS h0 hmode
+  have hs := ran_serial ht h hf
+  have ev := h.evOk
+  have pl := h.placedOk
+  rw [← hs, d.res]
+  refine ⟨fun n => (d.same n).1, fun r hr => ?_⟩
+  -- the request's transaction completed, so it was not aborted
+  obtain ⟨⟨r', res0⟩, hr', rfl⟩ := List.mem_map.1 hr
+  unfold World.ran at hr'
+  obtain ⟨t, -, hrt⟩ := List.mem_flatMap.1 hr'
+  obtain ⟨x, hx, hrx⟩ := seg_tx (List.mem_map_of_mem (f := (·.1)) hrt)
+  have b := d.j.books t x hx
+  obtain ⟨d0, -, e1, e2, -⟩ := ran_kinds hS b hrx
+  rw [tx_id hx] at e2
+  have hd : x.dead = false := by
+    cases e : x.dead
+    · rfl
+    · simp [(b.dead e).1] at hrx
+  have inRan : ∀ v, (r', v) ∈ x.ran → (r', v) ∈ w.ran := fun v hv =>
+    List.mem_flatMap.2 ⟨t, tx_ids hx, by simp only [seg, hx]; exact hv⟩
+  have hx' : w.tx d0.tx = some x := by rw [e2]; exact hx
+  refine ⟨fun res he => ?_, fun e he => ?_⟩
+  · obtain ⟨x2, hx2, h2⟩ := ev.1 r' res he d0 e1
+    cases hx'.symm.trans hx2
+    exact inRan _ (h2 hd)
+  · obtain ⟨x2, hx2, h2⟩ := ev.2.1 r' e he d0 e1
+    cases hx'.symm.trans hx2
+    exact inRan _ (h2 hd)
+
+#print axioms addsUp_of
+
 end Idb.Tx

@@ -569,7 +569,7 @@ theorem executed_tx' {w : World} {x r d s' res t} (hx : w.tx x.id = some x)
 theorem executed_ids {w : World} {x r d} : (executedWorld w x r d).ids = w.ids := by
   unfold executedWorld; exact ids_setTx (w := { w with stores := _ }) (fun _ => rfl)
 
-theorem execute_case {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : ∀ n, Ok n (getStore S0 n))
+theorem execute_case {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : o.undoLog = true → ∀ n, Ok n (getStore S0 n))
     (h : DInv p o S0 w) (g : Good p o w w') {y q d} (hy : w.tx y.id = some y) (hys : y.started = true)
     (hfin : y.st ≠ .finished) (hq : q ∈ y.reqs)
     (hres : q.result = none) (hd : p.reqs[q.id]? = some d) (he : w' = executedWorld w y q.id d) : Data3 p o S0 w' := by
@@ -681,7 +681,6 @@ theorem execute_case {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : ∀ 
     simpa using this
   · intro t x' a n hx' hlv ha hrw hn
     rw [hstores]
-    have hok : Ok d.store (getStore w.stores d.store) := by rw [(h.same d.store).1]; exact replay_ok L h0 _
     by_cases htu : t = y.id
     · subst htu
       rw [htx, if_pos rfl] at hx'
@@ -694,7 +693,10 @@ theorem execute_case {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : ∀ 
           · rename_i e; rw [hsego t' e]
       rw [hrb, ← h.own y.id y a n hy hlive ha hrw hn]
       unfold undone; split
-      · simp only [Tx.executed]
+      · rename_i hu
+        have hok : Ok d.store (getStore w.stores d.store) := by
+          rw [(h.same d.store).1]; exact replay_ok L (h0 (by simpa using hu)) _
+        simp only [Tx.executed]
         by_cases hr : Backend.isRead d.op = true
         · have : s' = getStore w.stores d.store := by
             have := L.read (n := d.store) (s := getStore w.stores d.store) hr; rw [hP] at this; exact this
@@ -940,7 +942,7 @@ theorem step_view {p o w w'} (h : Inv p o w) (g : Good p o w w') (t x') (hx' : w
     · cases hx'
     · cases hx'; exact .inr ⟨rfl, h1.trans h4, h2.trans h5⟩
 
-theorem DInv.step {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : ∀ n, Ok n (getStore S0 n))
+theorem DInv.step {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : o.undoLog = true → ∀ n, Ok n (getStore S0 n))
     (hmode : o.undoLog = true ∨ o.cleanupOnlyActive = true) (h : DInv p o S0 w) (hw : w' ∈ next p o w) :
     DInv p o S0 w' := by
   have g := good_next h.j.inv hw
@@ -958,7 +960,7 @@ theorem DInv.step {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : ∀ n, 
     · exact (h.full t x hx).act (h.j.inv.tx t x hx) a
     · intro hs; simp at hs
 
-theorem Reachable.dinv {Ok} (L : Laws Ok) {p o S0 w} (hS : p.Scoped) (h0 : ∀ n, Ok n (getStore S0 n))
+theorem Reachable.dinv {Ok} (L : Laws Ok) {p o S0 w} (hS : p.Scoped) (h0 : o.undoLog = true → ∀ n, Ok n (getStore S0 n))
     (hmode : o.undoLog = true ∨ o.cleanupOnlyActive = true) (h : Reachable p o S0 w) : DInv p o S0 w := by
   induction h with
   | init =>
