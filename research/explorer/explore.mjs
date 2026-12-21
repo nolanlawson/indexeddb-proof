@@ -10,7 +10,9 @@
 //  - `prose`: also apply the lifetime section's "must attempt to commit an inactive transaction when all
 //    requests ... have completed", which no numbered algorithm performs for an empty transaction.
 //  - `fix489`: cleanup only deactivates a transaction that is still active.
-//  - `fixRace`: an error event fired while committing aborts the transaction.
+//  - `fixRace`: an error event aborts the transaction if it was already committing when the event fired, or if
+//    the handlers called commit() without preventDefault(). (A first version aborted whenever the state was
+//    committing AFTER dispatch, which breaks the WPT test in scenario G.)
 
 const clone = (s) => structuredClone(s);
 
@@ -30,6 +32,7 @@ function mainStep(s, opt) {              // run one main-thread instruction
     case "deliver": {                      // the task queued by "asynchronously execute a request"
       const r = s.req[i.id];
       T.list = T.list.filter((x) => x !== i.id);
+      r.wasCommitting = T.state === "committing";
       if (T.state === "inactive") T.state = "active";
       s.main.unshift(...(r.dup ? r.onerror ?? [] : r.onsuccess ?? []), { k: "microtask" }, { k: "after", id: i.id });
       break;
@@ -40,7 +43,7 @@ function mainStep(s, opt) {              // run one main-thread instruction
         T.state = "inactive";
         if (r.dup && !r.preventDefault) { abort(s); break; }
         if (T.list.length === 0) startCommit(s);
-      } else if (opt.fixRace && T.state === "committing" && r.dup) abort(s);
+      } else if (opt.fixRace && T.state === "committing" && r.dup && (r.wasCommitting || !r.preventDefault)) abort(s);
       break;
     }
     case "abortReq": break;                // error event on a request of an aborted transaction
@@ -100,6 +103,8 @@ const scenarios = {
   "D  no requests, no commit()            want: complete": [],
   "E  WPT: put(onsuccess: put2); commit()  want: complete p2:throws": [ok("p", { onsuccess: [ok("p2", { late: true })] }), commit],
   "F  put(onsuccess: add(dup); commit())     want: abort": [ok("p", { onsuccess: [dup("d"), commit] })],
+  "G  WPT: add(dup, onerror: preventDefault, commit()) want: complete": [ok("p"), dup("d", { preventDefault: true, onerror: [commit] })],
+  "H  add(dup, onerror: commit())            want: abort?": [ok("p"), dup("d", { onerror: [commit] })],
 };
 for (const [label, opt] of [["LITERAL algorithms", {}], ["+ lifetime prose", { prose: true }],
   ["+ prose + fix #489", { prose: true, fix489: true }], ["+ prose + fix #489 + error-while-committing aborts", { prose: true, fix489: true, fixRace: true }]]) {

@@ -1,5 +1,7 @@
 # Verified IndexedDB in Rattle: feasibility
 
+> Superseded in part by [DIRECTION.md](DIRECTION.md): Lean instead of Rattle, browser results, and a corrected fix for finding 4.
+
 Researched 20 Dec 2026 against Rattle `3237c1496`, w3c/IndexedDB (30 Oct 2026) and WPT (20 Dec 2026).
 
 ## Verdict
@@ -34,8 +36,7 @@ definitions) can be proved against this spec. No Rattle code has been written ye
 Also proved: "compare two keys" is reflexive, and swapping its arguments swaps its answer. In that file,
 numbers are naturals, not doubles. Transitivity isn't proved yet, and is what sorted storage needs.
 
-A fix for 4: when an error event is fired while the transaction is committing, abort it. The explorer then
-gives the expected outcome in all six scenarios.
+The fix for 4 first given here was wrong; see [DIRECTION.md](DIRECTION.md).
 
 ## Architecture
 
