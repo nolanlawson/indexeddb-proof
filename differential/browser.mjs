@@ -1,6 +1,5 @@
-import { createRequire } from "node:module";
+import { start } from "./pages.mjs";
 import { createServer } from "node:http";
-const pw = createRequire((process.env.PLAYWRIGHT_DIR ?? "/opt/src/browsers") + "/x.js")("playwright");
 export const BROWSERS = ["chromium", "firefox", "webkit"];
 
 // Runs in the page. Gives one trace per program, in the oracle's notation.
@@ -56,9 +55,9 @@ export async function runInBrowsers(programs, { wait = 0, pages = 4, browsers = 
   const server = createServer((_, res) => { res.setHeader("content-type", "text/html"); res.end("<!doctype html>"); }).listen(0);
   await new Promise((r) => server.once("listening", r));
   const out = Object.fromEntries(await Promise.all(browsers.map(async (b) => {
-    const browser = await pw[b].launch(), traces = [];
+    const browser = await start(b), traces = [];
     await Promise.all(Array.from({ length: pages }, async (_, i) => {
-      const context = await browser.newContext(), page = await context.newPage();
+      const page = await browser.page();
       await page.goto(`http://localhost:${server.address().port}/`);
       const mine = programs.map((p, j) => [p, j]).filter(([, j]) => j % pages === i);
       for (let c = 0; c < mine.length; c += 50) {
@@ -67,7 +66,7 @@ export async function runInBrowsers(programs, { wait = 0, pages = 4, browsers = 
         r.forEach((t, k) => (traces[chunk[k][1]] = t));
       }
     }));
-    const version = browser.version(); await browser.close(); return [b, { version, traces }];
+    await browser.close(); return [b, { version: browser.version, traces }];
   })));
   server.close(); return out;
 }
