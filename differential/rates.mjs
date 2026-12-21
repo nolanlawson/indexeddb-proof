@@ -9,6 +9,6 @@ export const kind = (p, allowed, t) => {
   const idle = [...t.matchAll(/abort(\d)!InvalidStateError/g)].some(([, x]) => !p.reqs.some((q, i) => q.tx == x && new RegExp(`(^| )r${i}[=~]`).test(t)) && !allowed.some((a) => a.includes(`abort${x}!`)));
   return idle ? "idle" : "other";
 };
-for (const f of process.argv.slice(2)) { const rows = JSON.parse(readFileSync(f)); console.log(f.split("/").pop(), rows.length);
+if (process.argv[1]?.endsWith("rates.mjs")) for (const f of process.argv.slice(2)) { const rows = JSON.parse(readFileSync(f)); console.log(f.split("/").pop(), rows.length);
   for (const which of ["literal", "only489", "amended"]) for (const b of Object.keys(rows[0].t)) { const n = { error: 0, other: 0, idle: 0, order: 0, ok: 0 };
     for (const r of rows) if (r.a[which]) n[kind(r.p, r.a[which].outcomes, r.t[b])]++; console.log(`  ${which} ${b.padEnd(8)} error+other ${String(n.error + n.other).padStart(4)}  ${JSON.stringify(n)}`); } }

@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 export const BROWSERS = ["chromium", "firefox", "webkit"];
 
 // Runs in the page. Gives one trace per program, in the oracle's notation.
-async function runAll({ programs, wait, name }) {
+export async function runAll({ programs, wait, name }) {
   const promise = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const open = indexedDB.open(name);
   open.onupgradeneeded = () => { open.result.createObjectStore("0"); open.result.createObjectStore("1"); };
