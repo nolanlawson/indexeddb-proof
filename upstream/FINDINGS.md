@@ -53,6 +53,12 @@ Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finis
 
 ### S1. Aborting inside "fire an error event" can be undone — KNOWN, w3c/IndexedDB#489
 Cleanup sets a committing transaction back to inactive. Not mentioned there: `preventDefault()` then rescues a transaction that `commit()` had doomed, and read literally `complete` can fire twice.
+Aborted transactions are affected too. A comment on the issue says that aborting needs the same change; the consequences below are not listed there, and came from the proofs:
+- `abort()` in the task that created the transaction can be followed by a second `abort()`, with a second abort event.
+- The aborted transaction can run at the same time as an overlapping later one.
+- An aborted transaction that had requests never finishes again.
+
+`Needs.lean` proves that this one change is necessary for 4 of the 6 transaction theorems, whatever else is changed. No browser accepts the second `abort()` (`node revived.mjs`, 40 of 40 runs each).
 
 ### S2. "Fire a success event" carries on after aborting — file it
 When a handler throws, the error version says to abort "and terminate these steps". The success version doesn't, so it goes on to commit the transaction it just aborted: read literally, both `abort` and `complete` fire. No browser does this. Found by: exhaustive search of the literal model. Known? No match in the full text of the w3c tracker.
