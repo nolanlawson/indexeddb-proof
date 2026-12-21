@@ -734,4 +734,192 @@ theorem execute_case {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : ∀ 
         (fun r hr d' hd' e => by simp at hr; subst hr; cases hd.symm.trans hd'; exact absurd e hne)
       simpa using this.symm
 
+/-! ## A transaction is aborted -/
+
+theorem ids_same {w w' : World} (g : ∃ l, w'.ids = w.ids ++ l) (hn : w'.ids.Nodup)
+    (h : ∀ t, t ∉ w.ids → w'.tx t = none) : w'.ids = w.ids := by
+  obtain ⟨l, hl⟩ := g
+  cases l with
+  | nil => simpa using hl
+  | cons t l =>
+    exfalso
+    have ht : t ∈ w'.ids := by rw [hl]; simp
+    have ht' : t ∉ w.ids := fun hm => by
+      rw [hl] at hn; exact (List.nodup_append.1 hn).2.2 t hm t (.head _) rfl
+    obtain ⟨x, hx⟩ := tx_of_ids hn ht
+    simp [h t ht'] at hx
+
+theorem abort_case {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (hmode : o.undoLog = true ∨ o.cleanupOnlyActive = true)
+    (h : DInv p o S0 w) (g : Good p o w w') {y y'} (hy : w.tx y.id = some y) (hs : y.st ≠ .finished)
+    (hy' : w'.tx y.id = some y') (hran : y'.ran = []) (hdead' : y'.dead = true)
+    (hS' : w'.stores = undone o y w.stores) (hother : ∀ t, t ≠ y.id → w'.tx t = w.tx t) : Data3 p o S0 w' := by
+  have k := h.j.inv.tx _ _ hy
+  have b := h.j.books _ _ hy
+  have ex := h.extra _ _ hy
+  obtain ⟨y3, hy3, -, ay⟩ := g.act y.id y hy
+  cases hy3.symm.trans hy'
+  have hids : w'.ids = w.ids := ids_same g.ids g.nodup fun t ht => by
+    rw [hother t fun e => ht (e ▸ tx_ids hy)]
+    cases hx : w.tx t with
+    | none => rfl
+    | some x => exact absurd (tx_ids hx) ht
+  have hsego : ∀ t, t ≠ y.id → seg w' t = seg w t := fun t ht => by simp only [seg, hother t ht]
+  have hsegu : seg w' y.id = [] := by simp [seg, hy', hran]
+  obtain ⟨I1, I2, hI⟩ := ids_split (tx_ids hy)
+  have hnd : (I1 ++ y.id :: I2).Nodup := hI ▸ h.j.inv.nodup
+  -- the segments of the others, with or without one of them
+  have hsplit : ∀ (W : World) (u : Option Nat), W.ids = w.ids → (∀ t', t' ≠ y.id → seg W t' = seg w t') →
+      (W.ids.flatMap fun t' => if some t' = u then [] else seg W t') =
+        (I1.flatMap fun t' => if some t' = u then [] else seg w t') ++
+          (if some y.id = u then [] else seg W y.id) ++ (I2.flatMap fun t' => if some t' = u then [] else seg w t') := by
+    intro W u hW hs'
+    rw [hW, hI, flatMap_split hnd _ (fun t' => if some t' = u then [] else seg w t') (fun t' e => by simp only [hs' t' e])]
+  have hran_eq : ∀ W : World, W.ran = W.ids.flatMap fun t' => if some t' = (none : Option Nat) then [] else seg W t' := by
+    intro W; simp [World.ran]
+  have hranBut_eq : ∀ (W : World) t, W.ranBut t = W.ids.flatMap fun t' => if some t' = some t then [] else seg W t' := by
+    intro W t; simp [World.ranBut]
+  -- an abort that changes nothing
+  by_cases hinert : y.ran = [] ∧ undone o y w.stores = w.stores
+  · have hr : w'.ran = w.ran ∧ ∀ u, w'.ranBut u = w.ranBut u := by
+      refine ⟨?_, fun u => ?_⟩
+      · unfold World.ran; rw [hids]
+        exact flatMap_congr' fun t _ => by
+          by_cases e : t = y.id
+          · subst e; rw [hsegu, seg_some hy, hinert.1]
+          · exact hsego t e
+      · unfold World.ranBut; rw [hids]
+        exact flatMap_congr' fun t _ => by
+          split
+          · rfl
+          · by_cases e : t = y.id
+            · subst e; rw [hsegu, seg_some hy, hinert.1]
+            · exact hsego t e
+    refine ⟨by rw [hS', hinert.2, hr.1]; exact h.same, by rw [hr.1]; exact h.res, fun t x' a n hx' hlv ha hrw hn => ?_⟩
+    by_cases e : t = y.id
+    · subst e; cases hy'.symm.trans hx'; exact absurd (Or.inr hdead') hlv.2.1
+    · rw [hother t e] at hx'
+      obtain ⟨x3, hx3, -, ax⟩ := g.act t x' hx'
+      rw [hother t e] at hx3
+      cases hx3.symm.trans hx'
+      rw [hS', hinert.2, hr.2 t]
+      exact h.own t x' a n hx' (hlv.back ax hlv.1 id) ha hrw hn
+  have hys : y.started = true := by
+    cases e : y.started
+    · exact absurd ⟨(b.new e).1, undone_nil (b.new e).2 (k.notStarted e).1⟩ hinert
+    · rfl
+  have hyd : y.dead = false := by
+    cases e : y.dead
+    · rfl
+    · exfalso; apply hinert
+      refine ⟨(b.dead e).1, ?_⟩
+      unfold undone; split
+      · simp [(b.dead e).2.1, undo]
+      · rename_i hu
+        have hc : o.cleanupOnlyActive = true := hmode.resolve_left (by simpa using hu)
+        rcases ex.deadBefore hc e with hf | ⟨hb0, -⟩
+        · exact absurd hf hs
+        · simp [hb0, restore]
+  have hyo : ¬ Over y := by
+    rintro (⟨hf, -⟩ | hd')
+    · exact hs hf
+    · simp [hyd] at hd'
+  have hlive : Live y (w.tasksOf y.id) (w.endingsOf y.id) := by
+    refine ⟨hys, hyo, ?_⟩
+    by_cases hc : Task.complete y.id ∈ w.tasksOf y.id ∨ Ev.complete y.id ∈ w.endingsOf y.id
+    · exact .inr (abort_complete ay k b hyd hdead' hc)
+    · exact .inl ⟨fun c => hc (.inl c), fun c => hc (.inr c)⟩
+  -- the transaction's own requests
+  have hX : ∀ r ∈ y.ran.map (·.1), ∀ d', p.reqs[r]? = some d' → ∃ yd, p.txs[y.id]? = some yd ∧ d'.store ∈ yd.scope ∧
+      (yd.rw = true ∨ Backend.isRead d'.op = true) := by
+    intro r hr d' hd'
+    obtain ⟨d0, yd, e1, -, e3, e4, e5⟩ := ran_kinds hS b hr
+    cases hd'.symm.trans e1
+    exact ⟨yd, e3, e4, e5⟩
+  have hran1 : w.ran = I1.flatMap (seg w) ++ y.ran ++ I2.flatMap (seg w) := by
+    unfold World.ran; rw [hI, flatMap_split hnd (seg w) (seg w) (fun _ _ => rfl), seg_some hy]
+  have hran2 : w'.ran = I1.flatMap (seg w) ++ I2.flatMap (seg w) := by
+    unfold World.ran; rw [hids, hI, flatMap_split hnd _ (seg w) hsego, hsegu]; simp
+  have hranBut : w.ranBut y.id = I1.flatMap (seg w) ++ I2.flatMap (seg w) := by
+    unfold World.ranBut; rw [hI, flatMap_split hnd _ (seg w) (fun t e => by simp [e])]; simp
+  have hdef1 : ∀ r ∈ (I1.flatMap (seg w)).map (·.1), (p.reqs[r]?).isSome :=
+    ran_defined hS h (seg w) (fun _ => .inr rfl)
+  have hdefY : ∀ r ∈ y.ran.map (·.1), (p.reqs[r]?).isSome := fun r hr => by
+    obtain ⟨d', -, e1, -⟩ := ran_kinds hS b hr; simp [e1]
+  refine ⟨fun n => ⟨?_, ?_⟩, ?_, ?_⟩
+  · rw [hS']
+    by_cases hw : ∃ a, p.txs[y.id]? = some a ∧ a.rw = true ∧ n ∈ a.scope
+    · obtain ⟨a, ha, hrw, hn⟩ := hw
+      rw [h.own y.id y a n hy hlive ha hrw hn, hranBut, hran2]
+    · rw [undone_other hS b k ex (fun td htd hrw hn => hw ⟨td, htd, hrw, hn⟩), (h.same n).1, hran1, hran2]
+      simp only [List.map_append]
+      exact replay_remove_at L fun r hr d' hd' e => by
+        obtain ⟨yd, e1, e2, e3⟩ := hX r hr d' hd'
+        rcases e3 with e3 | e3
+        · exact absurd ⟨yd, e1, e3, e ▸ e2⟩ hw
+        · exact e3
+  · rw [hS', undone_hasStore, (h.same n).2, replay_hasStore, replay_hasStore]
+  · have hB : ∀ r ∈ (I2.flatMap (seg w)).map (·.1), ∀ d, p.reqs[r]? = some d → ∀ r' ∈ y.ran.map (·.1), ∀ d',
+        p.reqs[r']? = some d' → d'.store = d.store → Backend.isRead d'.op = true := by
+      intro r hr d hd r' hr' d' hd' e
+      simp only [List.map_flatMap, List.mem_flatMap] at hr
+      obtain ⟨v, hv, hr⟩ := hr
+      obtain ⟨z, hz, hr⟩ := seg_tx hr
+      have bz := h.j.books v z hz
+      obtain ⟨d0, zd, e1, e2, e3, e4, -⟩ := ran_kinds hS bz hr
+      cases hd.symm.trans e1
+      rw [tx_id hz] at e2 e3
+      have hb : Before w.ids y.id v := by rw [hI]; exact before_of_split hnd hv
+      have hc := (h.excl _ _ y z hb hy hz (started_queued (h.j.inv.tx v z hz) (ran_started bz hr))).resolve_left hyo
+      obtain ⟨yd, f1, f2, f3⟩ := hX r' hr' d' hd'
+      rcases hc yd zd f1 e3 with ⟨hw, -⟩ | hc
+      · rcases f3 with f3 | f3
+        · simp [hw] at f3
+        · exact f3
+      · exact absurd (e ▸ e4) (hc _ f2)
+    have hr3 := replay_remove_res L (S := S0) (A := (I1.flatMap (seg w)).map (·.1)) (X := y.ran.map (·.1))
+      (B := (I2.flatMap (seg w)).map (·.1)) hB
+    have hres0 := h.res
+    rw [hran1] at hres0
+    simp only [List.map_append] at hres0
+    rw [hr3] at hres0
+    have l1 := replay_length (S := S0) hdef1
+    have l2 := replay_length (S := (replay p S0 ((I1.flatMap (seg w)).map (·.1))).1) hdefY
+    simp only [List.length_map] at l1 l2
+    obtain ⟨a1, a2⟩ := List.append_inj hres0 (by simp [l1, l2])
+    obtain ⟨a3, a4⟩ := List.append_inj a1 (by simp [l1])
+    rw [hran2, List.map_append, replay_append]
+    simp only
+    rw [a3, a2]
+  · intro t x' a n hx' hlv ha hrw hn
+    by_cases e : t = y.id
+    · subst e; cases hy'.symm.trans hx'; exact absurd (Or.inr hdead') hlv.2.1
+    rw [hother t e] at hx'
+    obtain ⟨x3, hx3, -, ax⟩ := g.act t x' hx'
+    rw [hother t e] at hx3
+    cases hx3.symm.trans hx'
+    have hlv0 := hlv.back ax hlv.1 id
+    have hc := h.compat hx' hy e hlv.1 hys hlv0.2.1 hyo
+    have hno : ∀ td, p.txs[y.id]? = some td → td.rw = true → n ∉ td.scope := fun td htd _ hn' => by
+      rcases hc a td ha htd with ⟨hw, -⟩ | hc
+      · simp [hw] at hrw
+      · exact hc n hn hn'
+    rw [hS', undone_congr (undone_other hS b k ex hno) undone_hasStore, h.own t x' a n hx' hlv0 ha hrw hn]
+    have hs1 : w'.ranBut t = (I1.flatMap fun t' => if t' = t then [] else seg w t') ++
+        (I2.flatMap fun t' => if t' = t then [] else seg w t') := by
+      unfold World.ranBut; rw [hids, hI, flatMap_split hnd _ (fun t' => if t' = t then [] else seg w t')
+        (fun t' e' => by simp only [hsego t' e'])]
+      simp [Ne.symm e, hsegu]
+    have hs2 : w.ranBut t = (I1.flatMap fun t' => if t' = t then [] else seg w t') ++ y.ran ++
+        (I2.flatMap fun t' => if t' = t then [] else seg w t') := by
+      unfold World.ranBut; rw [hI, flatMap_split hnd _ (fun t' => if t' = t then [] else seg w t') (fun _ _ => rfl)]
+      simp [Ne.symm e, seg_some hy]
+    rw [hs1, hs2]
+    simp only [List.map_append]
+    exact replay_remove_at L fun r hr d' hd' e' => by
+      obtain ⟨yd, e1, e2, -⟩ := hX r hr d' hd'
+      exact absurd (e' ▸ e2) (by
+        rcases hc a yd ha e1 with ⟨hw, -⟩ | hc
+        · simp [hw] at hrw
+        · exact hc n hn)
+
 end Idb.Tx
