@@ -51,7 +51,7 @@ theorem waiting_step {rs : List Req} {q res} (hn : (rs.map (·.id)).Nodup) (h : 
         refine (List.map_congr_left fun b hb => ?_).trans (List.map_id _)
         have : b.id ≠ q.id := fun e => hn.1 (e ▸ List.mem_map_of_mem hb)
         simp [this]
-      simp only [List.filter_cons, ha, Option.isNone_none, if_true, List.map_cons, ite_true, Option.isNone_some]
+      simp only [List.filter_cons, ha, Option.isNone_none, List.map_cons, ite_true, Option.isNone_some]
       rw [this]; simp
     | some v =>
       simp only [List.find?_cons, ha, Option.isNone_some] at h

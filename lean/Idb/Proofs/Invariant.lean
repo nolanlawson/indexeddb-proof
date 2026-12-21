@@ -273,7 +273,7 @@ theorem good_after {p o w} (h : Inv p o w) {main t e} (hm : w.main = .after t e 
       (fun t' => (congrArg (List.filter _) d6).trans ((c6 t').trans (ite_same' w.endingsOf)))
       (fun t' y ht hy => d1 ▸ hother t' y (.inl ht) hy)
       (d1 ▸ ⟨by simp [Tx.committed, Tx.aborted, hc], by simp [Tx.committed], by simp [Tx.committed]⟩)
-      (.abortCommit (x := x) e hst hc hr ho (by simp [dispatching, d1, c1, w1]) (d3.trans c3))
+      (.abortCommit (x := x) e hst hc hr ho (by simp [dispatching, d1, w1]) (d3.trans c3))
   cases e <;> simp only
   · split
     · split
