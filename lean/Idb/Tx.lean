@@ -97,6 +97,7 @@ structure World where
   txs : List Tx := []
   stores : List (Nat × Store)
   main : List Step
+  placed : List Nat := []     -- request definitions already used; each is used at most once
   threw : Bool := false       -- the current dispatch's legacyOutputDidListenersThrowFlag
   canceled : Bool := false    -- the current event's canceled flag
   tasks : List Task := []
@@ -186,15 +187,16 @@ def skipScript : List Step → List Step
   | s => s
 
 def runInstr (p : Prog) (o : Opts) (w : World) : Instr → World
-  | .openTx t => { w with txs := w.txs ++ [{ id := t }] }
+  | .openTx t => if (w.tx t).isSome then w else { w with txs := w.txs ++ [{ id := t }] }
   | .place r =>
+    if r ∈ w.placed then w else
     match p.reqs[r]? with
     | none => w
     | some d => match w.tx d.tx, p.txs[d.tx]? with
       | some x, some td =>
         if x.st ≠ .active then w.say (.placeThrew r .inactive)
         else if !td.rw && (match d.op with | .get _ => false | _ => true) then w.say (.placeThrew r .readOnly)
-        else w.setTx d.tx fun x => { x with reqs := x.reqs ++ [{ id := r }] }
+        else { w.setTx d.tx fun x => { x with reqs := x.reqs ++ [{ id := r }] } with placed := r :: w.placed }
       | _, _ => w
   | .commit t =>
     match w.tx t with
