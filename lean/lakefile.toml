@@ -1,0 +1,7 @@
+name = "idb"
+defaultTargets = ["Idb", "oracle"]
+[[lean_lib]]
+name = "Idb"
+[[lean_exe]]
+name = "oracle"
+root = "Oracle"
