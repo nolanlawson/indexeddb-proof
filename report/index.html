@@ -93,19 +93,19 @@ tx.commit();</pre>
 </section>
 
 <section class="band" id="proof"><h2>What proof added, compared with a model in C, Rust or JavaScript</h2>
-<p>A model in any language would have found the three big bugs. What found them was a runnable spec that lists <em>every</em> allowed outcome, and a lot of random programs. Lean was a pleasant way to write it, not a necessary one.</p>
+<p>A model in any language would have found the three big bugs. What found them was a runnable spec that lists <em>every</em> allowed outcome, and a lot of random programs. Lean was a pleasant way to write it, not a necessary one. An existing implementation such as fakeIndexedDB can’t play this role: like a browser, it picks one outcome for each program, and it follows WPT and browsers, not the text. It could only have been a fourth vote.</p>
 <div class="two"><div class="key"><h3 style="margin-top:0">What only proof gave us</h3><ul>
 <li><strong>Claims about every program</strong> in the model. With the fixes, each rule holds for all of them, not just the ones we tried.</li>
 <li><strong>Which fixes are enough.</strong> The fix for <a href="https://github.com/w3c/IndexedDB/issues/489">#489</a> is involved in four of six rules. That a fix is <em>needed</em> follows from small counterexamples, which an exhaustive search could also find.</li>
 <li><strong>A reason to look closer.</strong> Stating “<code>advance(n)</code> equals n times <code>continue()</code>” made us look at finished cursors, which our random tests throw away. A better test would have found it too.</li></ul></div>
 <div class="key"><h3 style="margin-top:0">What it cost, and what it can’t do</h3><ul>
-<li>About 3,500 lines of proof for about 620 lines of model.</li>
+<li>About 6,800 lines of proof for about 810 lines of model, half of it for the attempt below.</li>
 <li>A proof is about the model. If the model misreads the spec, the proof is still “correct”. Comparing with browsers and WPT is what checks the reading.</li>
 <li>Our first two fixes for the commit bug looked right in a small model and were wrong. WPT and a more detailed model showed that, not proof.</li></ul></div></div>
 <h3 style="margin-top:32px">What the proofs do not cover</h3>
 <ul>
 <li><strong>Browsers.</strong> No theorem is about a browser’s code. Only the random programs compare the two.</li>
-<li><strong>Transactions and data together.</strong> There are two separate proved models. One has transactions over a toy store of numbers. The other has keys, indexes, cursors and key generators, but a single transaction that never aborts. So we did not prove, for example, that indexes are restored after an abort.</li>
+<li><strong>Transactions and real data together.</strong> The two models are now joined and run together, but the transaction theorems are proved only for a toy store of numbers. So we did not prove, for example, that indexes are restored after an abort. Random tests say they are.</li>
 <li><strong>The engine that passes WPT.</strong> It calls many of the proved functions, but has its own version of performing requests, its own scheduler and its own rollback, and nothing is proved about those. Testing is reassuring: in 12,000 random transaction programs, it never did anything the proved model forbids.</li></ul>
 <h3>What led to each finding</h3>
 <table class="stack"><thead><tr><th>Method</th><th>What it found</th></tr></thead><tbody id="how"></tbody></table>
@@ -113,6 +113,21 @@ tx.commit();</pre>
 <p>All six hold for the corrected spec. Five of them fail for the spec as written, each with a proved counterexample.</p>
 <table class="stack"><thead><tr><th>Rule</th><th>Spec as written</th><th>Change it needs</th></tr></thead><tbody id="thms"></tbody></table>
 <p style="margin-top:20px">For data, we proved that keys have one consistent order, and that indexes always match their stores if they are given correct index keys. We also proved that a cursor never goes backwards or repeats a record, whatever changes around it. That one follows almost directly from the spec’s definition, but it is the rule WebKit breaks.</p>
+<h3 style="margin-top:36px">Trying to prove “all or nothing”</h3>
+<p>After the review, we joined the two models and tried to prove that a transaction is all or nothing. It took about three hours of agent time and 3,300 more lines of proof. Before starting, we wrote down our predictions (<code>research/OPTION-1.md</code>) and what would count as learning something: a rule the text needs but doesn’t state, a theorem that turns out false, or a place where the text says nothing.</p>
+<ul>
+<li><strong>Committed transactions add up: proved, for the toy stores.</strong> Once every transaction has finished, the data equals the committed ones run one at a time in the order they were created, read-only ones included, and every event reported that run’s result. Aborted ones leave nothing behind. This fails for the spec as written.</li>
+<li><strong>A failure nobody handled means no commit: proved, under one reading.</strong> If <code>onerror</code> calls <code>commit()</code> without <code>preventDefault()</code>, the prose and WebKit abort, while the steps, Chromium and Firefox commit. Under the prose’s reading the rule holds in full. Under the steps’ reading only a weaker rule holds, which leaves out every case where <code>commit()</code> was called.</li>
+<li><strong>Indexes match their stores after an abort: not proved.</strong> About 13,500 random programs found no exception.</li></ul>
+<p>We learned one small new thing. The spec describes aborting in two ways: “all the changes made to the database by the transaction are reverted”, and, for key generators, back to “the value it had before the transaction was started”. These are different operations. If an abort puts back a copy, the data adds up only with the fix for #489. If it undoes the transaction’s own changes, it adds up without it. There was no new spec bug, and the surprise we expected in key generators didn’t come.</p>
+<h3 style="margin-top:36px">Is this formal methods theater?</h3>
+<p>Hillel Wayne’s <a href="https://buttondown.com/hillelwayne/archive/formal-methods-theater/">list of warning signs</a> is a fair test, and we show some of them:</p>
+<ul>
+<li><strong>We chose Lean before asking whether proof would help.</strong> The answer turned out to be: a little.</li>
+<li><strong>Some properties are weak.</strong> “Aborting restores the data” is nearly true by construction, and “a cursor never goes backwards” is nearly the spec’s definition.</li>
+<li><strong>“It builds” didn’t mean what we thought.</strong> Until the review, the default build skipped the data proofs.</li>
+<li><strong>No person has read the Lean yet.</strong> Its reading of the spec is checked against WPT and browsers, which catches some misreadings, not all.</li></ul>
+<p>On the other signs we do better. We can say what is proved and under which assumptions: indexes are given correct keys, stores start well formed, and requests stay in their transaction’s scope. We tested the code that was not proved against the model that was. Every proof builds with no gaps. Most of the value came from a runnable spec that lists every allowed outcome. That isn’t theater, but it isn’t proof either.</p>
 <p><strong>Is this noteworthy?</strong> The method isn’t new: <a href="https://webassembly.org/news/2025-03-27-spectec/">WebAssembly</a> and <a href="https://cacm.acm.org/research/javascript-language-design-and-implementation-in-tandem/">JavaScript</a> have done it at larger scale. The closest to our approach is <a href="https://eprints.whiterose.ac.uk/133988/">Brucker and Herzberg’s work on the DOM</a> (2018), which formalised that standard in Isabelle and checked the model with its official tests. We found no earlier full model of IndexedDB. The closest is a TLA+ model by a Servo developer (<a href="https://github.com/w3c/IndexedDB/issues/484">#484</a>), about how requests are counted. The pattern matches <a href="https://arxiv.org/pdf/2407.01688">Amazon’s Cedar</a>, where proof found 4 bugs and testing against the model found 21.</p>
 </section>
 
@@ -196,7 +211,7 @@ $('how',[
 ['Trying every order of events in the model','The missing “terminate these steps”, and (again, after 2018) the failure that `commit()` misses'],
 ['Writing the spec out as code','The key `[x, x]`, version 0, and the getter that aborts'],
 ['Running WPT on the model','The next `open()` not waiting for the upgrade'],
-['Stating and proving theorems','Finished cursors (spec and Chromium), and the further effects of #489'],
+['Stating and proving theorems','Finished cursors (spec and Chromium), the further effects of #489, and that the spec describes aborting in two ways that differ'],
 ].map(r=>`<tr><td>${r[0]}</td><td>${c(r[1])}</td></tr>`).join(''));
 $('thms',[
 ['A transaction ends only once','Fails','Two: #489, and stopping after a throwing success handler'],
