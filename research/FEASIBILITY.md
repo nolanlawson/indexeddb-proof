@@ -1,5 +1,7 @@
 # Verified IndexedDB in Rattle: feasibility
 
+> Written before the main work. Partly out of date: the fix for the commit race proposed here is wrong. See `../upstream/FINDINGS.md`.
+
 > Superseded in part by [DIRECTION.md](DIRECTION.md): Lean instead of Rattle, browser results, and a corrected fix for finding 4.
 
 Researched 20 Dec 2026 against Rattle `3237c1496`, w3c/IndexedDB (30 Oct 2026) and WPT (20 Dec 2026).

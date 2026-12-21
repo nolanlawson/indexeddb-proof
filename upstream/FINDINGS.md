@@ -75,11 +75,28 @@ A transaction with no requests that is blocked by another one: in Chromium and F
 ### S6. A finished object store cursor keeps its `primaryKey` — minor
 "Iterate a cursor" sets `key` to undefined at the end, but resets the object store position only "if source is an index". `primaryKey` of an object store cursor returns `position`, so it keeps an old value. Which one depends on how the end was reached, since `position` is only stored after the loop: from 1 in records 1, 2, 3 it is 1 after `advance(3)` and 3 after three `continue()`. Firefox and WebKit return undefined. Proved as `text_advance_differs`. Known? No match; #340 (when cursor properties change) is related.
 
+### S7. The next `open()` may go ahead while an upgrade is still running — file it
+"Open a database connection" waits "until all previous requests in queue have been processed", but "upgrade a database" sets the processed flag before it fires `upgradeneeded`. The spec's own prose says each request must "run to completion" first. Read literally, WPT's `open-request-queue.any.js` hangs. Suggested fix: drop that step, since #434 later added one at the end. Found by: running WPT on the Lean engine. Known? No match; #434 (closed) is about the opposite case, and #485 (open) would replace the queue.
+
+### S8. The key `[x, x]`, holding the same array twice, is invalid — file it
+"Convert a value to a key" adds each array to `seen` to catch cycles, but never removes it, so a second use of the same array counts as a cycle. All three browsers accept the key. Found by: writing out the algorithm; `node ../node/probes.mjs`. Known? No match.
+
+### S9. After an aborted creation, `open()` returns a database with version 0 — comment on w3c/IndexedDB#491
+Read literally the database still exists with version 0, so `open(name)` without a version succeeds and fires no `upgradeneeded`. All three browsers create it again as version 1. #491 (open) asks what the state is after such an abort, without this consequence.
+
+### S10. A getter that calls `abort()` during `put()` revives the transaction — comment on w3c/IndexedDB#476
+"Clone a value" sets the transaction back to active after cloning, also if a getter has aborted it. Browsers disagree: Chromium returns a request that gets AbortError, Firefox throws AbortError, WebKit returns a request that never gets an event. #476 (open) is about getters in keys.
+
+### Known contradictions between the spec and WPT that the Lean engine also ran into
+SharedArrayBuffer keys (#506, #508), `databases()` during an upgrade (#442; the fix in #448 comes too late, because the version is already set), aborted upgrades (#473), the count argument of `getAll()` (#493, #515), cleanup (#489).
+
 ## What was searched
 - **w3c/IndexedDB**: the full text of all 501 issues and pull requests and 1,600 comments, downloaded and searched locally.
 - **Mozilla**: titles of all 3,267 bugs in Core::Storage: IndexedDB. Comments for: `mLastRequestBeforeCommit`; explicit commit error; explicit commit ConstraintError; IDBTransaction commit abort preventDefault; transaction.error AbortError commit; commit() partial write; commit() duplicate add complete; nextunique advance; prevunique advance; unique cursor advance; IDBCursor.advance; cursor key undefined after end; cursor primaryKey undefined; cursor exhausted key.
 - **WebKit**: titles of IndexedDB bugs 2013-2026. Comments for: SQLiteIDBCursor preIndexStatement; `m_preIndexStatement`; IDBCursor update index backwards; cursor nextunique put during iteration; IDBCursor infinite loop; commit() onerror preventDefault; IDBTransaction commit error null; `willAbortTransactionAfterDispatchingEvent`; cursor.update duplicate records index; cursor visits record twice; transaction.error null abort ConstraintError.
 - **Chromium** (through the site's own search, in a browser): indexeddb with commit UnknownError; transaction.error; num_errors_handled; preventDefault commit; transaction error null after abort(); and IDBTransaction.commit; IDBTransaction error abort; IDBCursor key undefined; IDBCursor primaryKey after end; indexeddb cursor key last value null result.
 - **Web search** for B1-B4, including Dexie's issues.
+
+S7-S10 were searched for in the w3c tracker (connection queue; previous requests; version 0; same array twice, seen, circular; getters, abort and cloning), and S8 and S10 in the other three as well.
 
 Limits: security bugs are hidden in every tracker, Chromium's search is not exhaustive, and a report in other words could have been missed.

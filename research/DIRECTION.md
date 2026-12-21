@@ -1,5 +1,7 @@
 # Direction after the first review
 
+> Written before the main work. Partly out of date: the fix for the commit race proposed here is wrong. See `../upstream/FINDINGS.md`.
+
 21 Dec 2026. Follows `FEASIBILITY.md`; where they differ, this file is newer.
 
 **Goal:** find out whether proving things about a browser spec makes sense, and what it teaches.
