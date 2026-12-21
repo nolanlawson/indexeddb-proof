@@ -13,3 +13,4 @@ import Idb.Joined
 import Idb.JoinedStatements
 import Idb.JoinedProofs.Part3
 import Idb.JoinedProofs.Counterexamples
+import Idb.JoinedProofs.SmallLaws

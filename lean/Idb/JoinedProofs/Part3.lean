@@ -284,6 +284,40 @@ theorem unhandledAborts {o : Opts} (he : o.eventDooms = true) (hf : o.failureDoo
 
 theorem corrected_unhandledAborts : UnhandledAborts corrected := unhandledAborts rfl rfl
 
+/-- **Part 3, the other reading** (that of the algorithm, and of Chromium and Firefox): an unhandled error aborts the
+transaction only if it is still active when the dispatch ends; `commit()` in the handler counts as handling it. Then, for
+any options, if the dispatch of an error event ends with nobody calling `preventDefault()` and the transaction still
+active, it never completes. Neither `eventDooms` nor `failureDooms` is needed. -/
+theorem unhandledAborts_active {o : Opts} {p stores w w' t e main x} (hr : Reachable p o stores w)
+    (hm : w.main = .after t (some e) :: main) (hc : w.canceled = false) (hx : w.tx t = some x)
+    (hs : x.st = .active) (hst : x.started = true)
+    (hl : Later p o (runStep p o { w with main } (.after t (some e))) w') : Ev.complete t ∉ w'.log := by
+  have k := hr.inv.tx t x hx
+  have hid := tx_id hx
+  subst hid
+  have hnc : ∀ (c : Task.complete x.id ∈ w.tasksOf x.id ∨ Ev.complete x.id ∈ w.endingsOf x.id), False := by
+    intro c
+    rcases (k.completed c).2.2 with ⟨-, h | h⟩ | ⟨-, -, h⟩ <;> simp_all
+  have hcl : x.cleanup = false := by
+    cases e : x.cleanup
+    · rfl
+    · simp [k.newNotStarted e] at hst
+  have hD : Disp x (w.tasksOf x.id) (w.endingsOf x.id) := ⟨hcl, hst, fun c => hnc (.inl c), fun c => hnc (.inr c), .inl hs⟩
+  obtain ⟨x1, hx1, hg⟩ := after_gone (o := o) (main := main) (e := e) hc hx (.inl hD)
+  have hw1 : runStep p o { w with main } (.after x.id (some e)) ∈ next p o w := next_cases.2 (.inl ⟨_, _, hm, rfl⟩)
+  have key : ∀ w', Later p o (runStep p o { w with main } (.after x.id (some e))) w' →
+      Reachable p o stores w' ∧ ∃ y, w'.tx x.id = some y ∧ Gone y (w'.tasksOf x.id) (w'.endingsOf x.id) := by
+    intro w' hl
+    induction hl with
+    | refl => exact ⟨hr.step hw1, x1, hx1, hg⟩
+    | step _ hw ih =>
+      obtain ⟨hr1, y, hy, h⟩ := ih
+      obtain ⟨y', hy', -, a⟩ := (good_next hr1.inv hw).act x.id y hy
+      exact ⟨hr1.step hw, y', hy', h.act a⟩
+  obtain ⟨-, y, hy, h⟩ := key w' hl
+  intro c; exact ((tx_id hy) ▸ h.2.2.1) (List.mem_filter.2 ⟨c, by simp [isEnding]⟩)
+
+#print axioms unhandledAborts_active
 #print axioms Reachable.dispOk
 #print axioms unhandledAborts
 end Idb.Tx
