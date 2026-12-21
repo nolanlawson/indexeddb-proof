@@ -31,47 +31,48 @@ def Tx.executed (x : Tx) (r : Nat) (res : Res) (j : List (Nat × Backend.Change)
 def Tx.delivered (x : Tx) (r : Nat) : Tx := { x with
   reqs := x.reqs.filter (·.id ≠ r), st := if x.st = .inactive then .active else x.st }
 
-/-- `Act p o C S S' x T L x' T' L'`: a step can take a transaction from `x`, with queued tasks `T` and logged endings `L`,
+/-- `Act p o C E S S' x T L x' T' L'`: a step can take a transaction from `x`, with queued tasks `T` and logged endings `L`,
 to `x'`, `T'` and `L'`, while the stores go from `S` to `S'`. The stores are only described for a start and an abort.
-`C` says that the transaction may start. -/
-inductive Act (p : Prog) (o : Opts) (C : Prop) (S S' : Stores) (x : Tx) : List Task → List Ev → Tx → List Task → List Ev → Prop
-  | same {T L} : Act p o C S S' x T L x T L
+`C` says that the transaction may start, and `E` is the error whose event is being dispatched to it after the step, if
+any (for `commit()` in an error handler). -/
+inductive Act (p : Prog) (o : Opts) (C : Prop) (E : Option Err) (S S' : Stores) (x : Tx) : List Task → List Ev → Tx → List Task → List Ev → Prop
+  | same {T L} : Act p o C E S S' x T L x T L
   | place {T L} (r d td) : x.st = .active → p.reqs[r]? = some d → d.tx = x.id → p.txs[x.id]? = some td →
       (td.rw = true ∨ Backend.isRead d.op = true) →
-      Act p o C S S' x T L { x with reqs := x.reqs ++ [{ id := r }], placed := x.placed ++ [r] } T L
-  | commit {T L} (e : Option Err) : (e.isSome → x.started = true) → x.st = .active ∨ (x.st = .inactive ∧ x.reqs = [] ∧ e = none) → Act p o C S S' x T L (x.committed o e) T L
-  | deactivate {T L} : x.st = .active → x.cleanup = false → Act p o C S S' x T L { x with st := .inactive } T L
+      Act p o C E S S' x T L { x with reqs := x.reqs ++ [{ id := r }], placed := x.placed ++ [r] } T L
+  | commit {T L} (e : Option Err) : (e.isSome → x.started = true) → e = (if o.eventDooms && x.started then E else none) → x.st = .active ∨ (x.st = .inactive ∧ x.reqs = [] ∧ e = none) → Act p o C E S S' x T L (x.committed o e) T L
+  | deactivate {T L} : x.st = .active → x.cleanup = false → E = none → Act p o C E S S' x T L { x with st := .inactive } T L
   /-- the end of an error event whose handler called `commit()` -/
-  | settle {T L} (d : Option Err) : x.pending.isSome → (x.doomed.isSome → d.isSome) →
-      Act p o C S S' x T L { x with pending := none, doomed := d } T L
+  | settle {T L} (d : Option Err) : x.pending.isSome → (x.doomed.isSome → d.isSome) → E = none →
+      Act p o C E S S' x T L { x with pending := none, doomed := d } T L
   /-- by script, by a handler that threw, by an error nobody prevented, or by a request that failed too late -/
   | abort {T L} (e) : x.st = .active ∨ x.st = .inactive ∨
         (x.st = .committing ∧ x.started = true ∧ ∃ q ∈ x.reqs, q.result = none) →
-      S' = undone o x S → Act p o C S S' x T L x.aborted (abortTasks T x.id e) L
+      S' = undone o x S → Act p o C E S S' x T L x.aborted (abortTasks T x.id e) L
   /-- a doomed transaction aborts instead of completing -/
   | landAbort {T L} (e) : 0 < x.commits → x.doomed.isSome → x.st ≠ .finished → S' = undone o x S →
-      Act p o C S S' x T L { x with commits := x.commits - 1 }.aborted (abortTasks T x.id e) L
+      Act p o C E S S' x T L { x with commits := x.commits - 1 }.aborted (abortTasks T x.id e) L
   /-- the missing `return` in "fire a success event" -/
-  | abortCommit {T L} (e) : x.st = .active → x.cleanup = false → x.reqs = [] → o.throwTerminates = false →
-      S' = undone o x S → Act p o C S S' x T L (x.aborted.committed o none) (abortTasks T x.id e) L
-  | cleanup {T L} : Act p o C S S' x T L (x.cleaned o) T L
+  | abortCommit {T L} (e) : x.st = .active → x.cleanup = false → x.reqs = [] → o.throwTerminates = false → E = none →
+      S' = undone o x S → Act p o C E S S' x T L (x.aborted.committed o none) (abortTasks T x.id e) L
+  | cleanup {T L} : Act p o C E S S' x T L (x.cleaned o) T L
   | queueStart {T L} : C → x.startQueued = false → x.st ≠ .finished →
-      Act p o C S S' x T L { x with startQueued := true } (T ++ [.start x.id]) L
+      Act p o C E S S' x T L { x with startQueued := true } (T ++ [.start x.id]) L
   | start {T L} (before : List (Nat × Store)) : x.cleanup = false →
       before = [] ∨ (∃ d, p.txs[x.id]? = some d ∧ before.map (·.1) = d.scope) →
       (∀ d, p.txs[x.id]? = some d → d.rw = true → before = d.scope.map fun n => (n, getStore S n)) → S' = S →
-      Act p o C S S' x (.start x.id :: T) L { x with started := true, before } T L
-  | deliver {T L} (r res) : x.cleanup = false → Act p o C S S' x (.deliver x.id r res :: T) L (x.delivered r) T L
+      Act p o C E S S' x (.start x.id :: T) L { x with started := true, before } T L
+  | deliver {T L} (r res) : x.cleanup = false → Act p o C E S S' x (.deliver x.id r res :: T) L (x.delivered r) T L
   | complete {T L} : x.cleanup = false →
-      Act p o C S S' x (.complete x.id :: T) L { x with st := .finished } T (.complete x.id :: L)
-  | abortEvent {T L} (e) : x.cleanup = false → Act p o C S S' x (.abortEvent x.id e :: T) L x T (.aborted x.id e :: L)
+      Act p o C E S S' x (.complete x.id :: T) L { x with st := .finished } T (.complete x.id :: L)
+  | abortEvent {T L} (e) : x.cleanup = false → Act p o C E S S' x (.abortEvent x.id e :: T) L x T (.aborted x.id e :: L)
   | execute {T L} (r res j) : x.started = true → x.st ≠ .finished → (∃ q ∈ x.reqs, q.id = r ∧ q.result = none ∧ x.reqs.find? (·.result.isNone) = some q) →
       (∃ d, p.reqs[r]? = some d ∧ (Backend.isRead d.op = true → j = []) ∧ ∀ c ∈ j, c.1 = d.store) →
-      Act p o C S S' x T L (x.executed r res j) (T ++ [.deliver x.id r res]) L
+      Act p o C E S S' x T L (x.executed r res j) (T ++ [.deliver x.id r res]) L
   | landComplete {T L} : 0 < x.commits → x.pending = none → x.st = .committing → x.doomed = none → (∀ q ∈ x.reqs, q.result.isSome) →
-      Act p o C S S' x T L { x with commits := x.commits - 1, before := [], journal := [] } (T ++ [.complete x.id]) L
+      Act p o C E S S' x T L { x with commits := x.commits - 1, before := [], journal := [] } (T ++ [.complete x.id]) L
   /-- a leftover run of "commit a transaction" that finds the transaction not committing -/
-  | landNothing {T L} : 0 < x.commits → x.st ≠ .committing → Act p o C S S' x T L { x with commits := x.commits - 1 } T L
+  | landNothing {T L} : 0 < x.commits → x.st ≠ .committing → Act p o C E S S' x T L { x with commits := x.commits - 1 } T L
 
 structure TxOk (p : Prog) (o : Opts) (x : Tx) (T : List Task) (L : List Ev) : Prop where
   -- Until the task that created it ends, a transaction has done nothing.
@@ -137,13 +138,13 @@ theorem firstError_some {rs : List Req} {q e} (hq : q ∈ rs) (h : q.result = so
 theorem TxOk.new (p o t) : TxOk p o { id := t } [] [] := by constructor <;> simp
 
 set_option maxHeartbeats 1000000 in
-theorem TxOk.act {p o C S S' x T L x' T' L'} (h : TxOk p o x T L) (a : Act p o C S S' x T L x' T' L') :
+theorem TxOk.act {p o C E S S' x T L x' T' L'} (h : TxOk p o x T L) (a : Act p o C E S S' x T L x' T' L') :
     TxOk p o x' T' L' := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := h
   cases a with
   | same => constructor <;> assumption
   | place r d td => constructor <;> grind
-  | commit e =>
+  | commit e _ =>
     have := @firstError_none _ x.reqs
     have := @firstError_some _ x.reqs
     constructor <;> simp only [Tx.committed] <;> grind

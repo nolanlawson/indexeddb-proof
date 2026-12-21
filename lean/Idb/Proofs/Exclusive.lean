@@ -52,7 +52,7 @@ theorem Clear.step {p o w w' t} (ho : o.cleanupOnlyActive = true) (hi : Inv p o 
     · exact .inl ((step_act hi hw hy hy').finished ho h)
     · exact .inr h
 
-theorem Act.queued {p o C S S' x T L x' T' L'} (a : Act p o C S S' x T L x' T' L')
+theorem Act.queued {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L')
     (h : x'.startQueued = true) : x.startQueued = true ∨ C := by
   cases a <;> simp_all [Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered, Tx.executed] <;> grind
 

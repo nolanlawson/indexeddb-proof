@@ -107,8 +107,8 @@ theorem aborted_ids {rs : List Req} : (rs.map fun r => { r with result := some (
   simp [Function.comp_def]
 
 set_option maxHeartbeats 1000000 in
-theorem Books.act {p o C S S' x T L x' T' L'} (h : Books p o x T L) (k : TxOk p o x T L) (hn : x'.placed.Nodup)
-    (a : Act p o C S S' x T L x' T' L') : Books p o x' T' L' := by
+theorem Books.act {p o C E S S' x T L x' T' L'} (h : Books p o x T L) (k : TxOk p o x T L) (hn : x'.placed.Nodup)
+    (a : Act p o C E S S' x T L x' T' L') : Books p o x' T' L' := by
   have hn0 : x.placed.Nodup := by
     cases a <;> first | exact hn | exact (List.nodup_append.1 hn).1 | (simp only [Tx.cleaned] at hn; split at hn <;> exact hn)
   have hids : (x.reqs.map (·.id)).Nodup := h.reqs.nodup hn0
@@ -135,7 +135,7 @@ theorem Books.act {p o C S S' x T L x' T' L'} (h : Books p o x T L) (k : TxOk p 
       · exact h10 r' h
       · simp only [List.mem_singleton] at h; subst h; exact ⟨d, td, a2, a3, a4, a5⟩
     · intro c hc; obtain ⟨r', hr, rest⟩ := h11 c hc; exact ⟨r', List.mem_append_left _ hr, rest⟩
-  | commit e he hs =>
+  | commit e he _ hs =>
     constructor
     · simp only [Tx.committed, Tx.waiting] at *; first | exact h1 | grind
     · simp only [Tx.committed, Tx.waiting] at *; first | exact h2 | grind
@@ -148,7 +148,7 @@ theorem Books.act {p o C S S' x T L x' T' L'} (h : Books p o x T L) (k : TxOk p 
     · simp only [Tx.committed, Tx.waiting] at *; first | exact h9 | grind
     · simp only [Tx.committed, Tx.waiting] at *; first | exact h10 | grind
     · simp only [Tx.committed, Tx.waiting] at *; first | exact h11 | grind
-  | deactivate a1 a2 =>
+  | deactivate a1 a2 _ =>
     constructor
     · simp only [Tx.waiting] at *; first | exact h1 | grind
     · simp only [Tx.waiting] at *; first | exact h2 | grind
@@ -161,7 +161,7 @@ theorem Books.act {p o C S S' x T L x' T' L'} (h : Books p o x T L) (k : TxOk p 
     · simp only [Tx.waiting] at *; first | exact h9 | grind
     · simp only [Tx.waiting] at *; first | exact h10 | grind
     · simp only [Tx.waiting] at *; first | exact h11 | grind
-  | settle d hp hd =>
+  | settle d hp hd _ =>
     constructor
     · simp only [Tx.waiting] at *; first | exact h1 | grind
     · simp only [Tx.waiting] at *; first | exact h2 | grind
@@ -264,7 +264,7 @@ theorem Books.act {p o C S S' x T L x' T' L'} (h : Books p o x T L) (k : TxOk p 
     · simp only [Tx.aborted, Tx.waiting] at *; first | exact h9 | grind
     · simp only [Tx.aborted, Tx.waiting] at *; first | exact h10 | grind
     · simp only [Tx.aborted, Tx.waiting] at *; first | exact h11 | grind
-  | abortCommit e a1 a2 a3 a4 a5 =>
+  | abortCommit e a1 a2 a3 a4 _ a5 =>
     constructor
     · intro r' res' hd; exact absurd hd deliver_abortTasks
     · exact pairwise_no_deliver abortTasks_notDeliver

@@ -184,7 +184,7 @@ def Undoable (b : List (Nat × Store)) (x : Tx) : Prop :=
   x.started = true ∧ (x.before = b ∨ x.st = .finished ∨
     (x.st = .committing ∧ x.pending = none ∧ x.doomed = none ∧ ∀ q ∈ x.reqs, q.result.isSome))
 
-theorem Act.undoable {p o C S S' x T L x' T' L' b} (a : Act p o C S S' x T L x' T' L') (hk : TxOk p o x T L)
+theorem Act.undoable {p o C E S S' x T L x' T' L' b} (a : Act p o C E S S' x T L x' T' L') (hk : TxOk p o x T L)
     (h : Undoable b x) : Undoable b x' := by
   obtain ⟨h1, h2⟩ := h
   have hc : x.cleanup = false := by have := hk.newNotStarted; cases h : x.cleanup <;> simp_all
@@ -195,7 +195,7 @@ theorem Act.undoable {p o C S S' x T L x' T' L' b} (a : Act p o C S S' x T L x' 
     simp_all [Undoable, Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered, Tx.executed] <;> grind [firstError]
 
 /-- A transaction that finishes with its abort event queued has restored its snapshot at that step. -/
-theorem Act.finish {p o C S S' x T L x' T' L' b e} (hu : o.undoLog = false) (a : Act p o C S S' x T L x' T' L') (hk : TxOk p o x T L)
+theorem Act.finish {p o C E S S' x T L x' T' L' b e} (hu : o.undoLog = false) (a : Act p o C E S S' x T L x' T' L') (hk : TxOk p o x T L)
     (h : Undoable b x) (h1 : x.st ≠ .finished) (h2 : x'.st = .finished) (h3 : Task.abortEvent x.id e ∈ T') :
     S' = restore b S := by
   obtain ⟨h4, h5⟩ := h
@@ -250,7 +250,7 @@ def AbortRestoresFromStart (o : Opts) : Prop :=
     w₂ ∈ next p o w₁ → w₂.tx t = some x₂ → x₂.st = .finished → Task.abortEvent t e ∈ w₂.tasks →
     getStore w₂.stores n = getStore w.stores n
 
-theorem Act.starting {p o C S S' x T L x' T' L'} (a : Act p o C S S' x T L x' T' L') (h : x.started = false)
+theorem Act.starting {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L') (h : x.started = false)
     (h' : x'.started = true) {d} (hd : p.txs[x.id]? = some d) (hw : d.rw = true) :
     x'.before = (d.scope.map fun n => (n, getStore S n)) ∧ S' = S := by
   cases a <;> simp_all [Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered] <;> grind

@@ -8,13 +8,13 @@ variable [Backend]
 def Tx.over (x : Tx) : Prop := x.st = .committing ∨ x.st = .finished
 
 /-- With the first amendment, no step leaves the last two states. -/
-theorem Act.over {p o C S S' x T L x' T' L'} (a : Act p o C S S' x T L x' T' L') (ho : o.cleanupOnlyActive = true)
+theorem Act.over {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L') (ho : o.cleanupOnlyActive = true)
     (h : x.over) : x'.over := by
   unfold Tx.over at *
   cases a <;> grind [Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered, Tx.executed]
 
 /-- A finished transaction stays finished. -/
-theorem Act.finished {p o C S S' x T L x' T' L'} (a : Act p o C S S' x T L x' T' L') (ho : o.cleanupOnlyActive = true)
+theorem Act.finished {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L') (ho : o.cleanupOnlyActive = true)
     (h : x.st = .finished) : x'.st = .finished := by
   cases a <;> grind [Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered, Tx.executed]
 

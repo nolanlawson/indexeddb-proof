@@ -34,7 +34,7 @@ structure Good (p : Prog) (o : Opts) (w w' : World) : Prop where
   absent : ∀ t, w.tx t = none → w'.tasksOf t = w.tasksOf t ∧ w'.endingsOf t = w.endingsOf t ∧
     (w'.tx t = none ∨ (w'.tx t = some { id := t } ∧ .cleanup ∈ w'.main))
   act : ∀ t x, w.tx t = some x → ∃ x', w'.tx t = some x' ∧ MainOk w'.main x' ∧
-    Act p o (canStart p w x = true) w.stores w'.stores x (w.tasksOf t) (w.endingsOf t) x' (w'.tasksOf t) (w'.endingsOf t)
+    Act p o (canStart p w x = true) (dispatching w' x.id) w.stores w'.stores x (w.tasksOf t) (w.endingsOf t) x' (w'.tasksOf t) (w'.endingsOf t)
 
 theorem Good.inv {p o w w'} (h : Inv p o w) (g : Good p o w w') : Inv p o w' := by
   refine ⟨g.nodup, g.shape, fun t ht => ?_, fun t x' hx' => ?_, fun t x' hx' => ?_⟩ <;> cases hw : w.tx t
@@ -57,7 +57,7 @@ theorem Good.one {p o w w'} (h : Inv p o w) {t x x' T' L'} (hx : w.tx t = some x
     (tasks : ∀ t', w'.tasksOf t' = if t' = t then T' else w.tasksOf t')
     (log : ∀ t', w'.endingsOf t' = if t' = t then L' else w.endingsOf t')
     (main : ∀ t' x, t' ≠ t → w.tx t' = some x → MainOk w'.main x) (main' : MainOk w'.main x')
-    (act : Act p o (canStart p w x = true) w.stores w'.stores x (w.tasksOf t) (w.endingsOf t) x' T' L') : Good p o w w' := by
+    (act : Act p o (canStart p w x = true) (dispatching w' x.id) w.stores w'.stores x (w.tasksOf t) (w.endingsOf t) x' T' L') : Good p o w w' := by
   refine ⟨nodup ▸ h.nodup, shape, ⟨[], by simp [nodup]⟩, fun t' ht => ?_, fun t' y hy => ?_⟩ <;> by_cases e : t' = t
   · simp_all
   · simp_all
@@ -164,7 +164,7 @@ theorem good_instr {p o w} (h : Inv p o w) {i main} (hm : w.main = .run i :: mai
     obtain ⟨c1, c2, c3, c4, c5, c6⟩ := commitTx_view o hx
     refine .one h hx c2 (c1 ▸ hs.1) c4 (fun _ => (congrArg _ c5).trans (ite_same' w.tasksOf))
       (fun _ => (congrArg _ c6).trans (ite_same' w.endingsOf)) (fun t' x _ hx => c1 ▸ hmain t' x hx) ?_
-      (.commit _ (by simp [lateError]; grind) (.inl (by simpa using hst)))
+      (.commit _ (by simp [lateError]; grind) (by simp only [lateError, dispatching, c1]) (.inl (by simpa using hst)))
     exact c1 ▸ (hmain _ _ hx).imp rfl id (by simp [Tx.committed]) (fun _ _ a => a) (fun a => .inr (lateError_some a))
   | abort t =>
     simp only [runInstr]
@@ -236,7 +236,7 @@ theorem good_after {p o w} (h : Inv p o w) {main t e} (hm : w.main = .after t e 
       refine .one h hx (ids_setTx (w := { w with main := [] }) (by intro _; rfl)) .nil
         (fun _ => tx_setTx_some (w := { w with main := [] }) hx (by intro _; rfl)) (fun _ => ite_same' w.tasksOf)
         (fun _ => ite_same' w.endingsOf) (fun t' y ht hy => hother t' y (.inl ht) hy)
-        ⟨by simp [hnew _ _ hx], by simp [hst], by simp⟩ (.settle _ (by simp [hp]) ?_)
+        ⟨by simp [hnew _ _ hx], by simp [hst], by simp⟩ (.settle _ (by simp [hp]) ?_ (by simp [dispatching]))
       split <;> cases x.doomed <;> simp
   rename_i hst
   have hst : x.st = .active := by simpa using hst
@@ -252,12 +252,12 @@ theorem good_after {p o w} (h : Inv p o w) {main t e} (hm : w.main = .after t e 
   have hpd : x.pending = none := by
     have := (h.tx _ _ hx).pendingSt; cases hq : x.pending <;> simp_all
   have deact : Good p o w w1 := .one h hx i1 .nil v1 (fun _ => ite_same' w.tasksOf) (fun _ => ite_same' w.endingsOf)
-    (fun t' y ht hy => hother t' y (.inl ht) hy) ⟨by simp [x1, hc], by simp [x1], by simp [x1, hpd]⟩ (.deactivate hst hc)
+    (fun t' y ht hy => hother t' y (.inl ht) hy) ⟨by simp [x1, hc], by simp [x1], by simp [x1, hpd]⟩ (.deactivate hst hc (by simp [dispatching, w1]))
   have commit : Good p o w (commitTx o w1 x.id) := by
     obtain ⟨c1, c2, c3, c4, c5, c6⟩ := commitTx_view o hx1
     exact .one h hx (c2.trans i1) (c1 ▸ .nil) (fun t' => (c4 t').trans (by rw [v1, lateError_idle rfl]; split <;> rfl)) (fun _ => (congrArg _ c5).trans (ite_same' w.tasksOf))
       (fun _ => (congrArg _ c6).trans (ite_same' w.endingsOf)) (fun t' y ht hy => c1 ▸ hother t' y (.inl ht) hy)
-      (c1 ▸ ⟨by simp [Tx.committed, hc], by simp [Tx.committed], by simp [Tx.committed]⟩) (.commit (x := x) none (by simp) (.inl hst))
+      (c1 ▸ ⟨by simp [Tx.committed, hc], by simp [Tx.committed], by simp [Tx.committed]⟩) (.commit (x := x) none (by simp) (by simp [dispatching, c1, w1]) (.inl hst))
   have abort : ∀ e, Good p o w (abortTx o w1 x.id e) := fun e => by
     obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view o e hx1 (by simp [x1])
     exact .one h hx (c2.trans i1) (c1 ▸ .nil) (fun t' => (c4 t').trans (by rw [v1]; split <;> rfl)) c5
@@ -273,7 +273,7 @@ theorem good_after {p o w} (h : Inv p o w) {main t e} (hm : w.main = .after t e 
       (fun t' => (congrArg (List.filter _) d6).trans ((c6 t').trans (ite_same' w.endingsOf)))
       (fun t' y ht hy => d1 ▸ hother t' y (.inl ht) hy)
       (d1 ▸ ⟨by simp [Tx.committed, Tx.aborted, hc], by simp [Tx.committed], by simp [Tx.committed]⟩)
-      (.abortCommit (x := x) e hst hc hr ho (d3.trans c3))
+      (.abortCommit (x := x) e hst hc hr ho (by simp [dispatching, d1, c1, w1]) (d3.trans c3))
   cases e <;> simp only
   · split
     · split
@@ -526,7 +526,7 @@ theorem good_background {p o w x w'} (h : Inv p o w) (hx : w.tx x.id = some x) (
     obtain ⟨c1, c2, c3, c4, c5, c6⟩ := commitTx_view o hx
     exact .one h hx c2 (c1 ▸ h.shape) c4 (fun _ => (congrArg _ c5).trans (ite_same' w.tasksOf))
       (fun _ => (congrArg _ c6).trans (ite_same' w.endingsOf)) (c1 ▸ hother)
-      (c1 ▸ hmain.imp rfl id (by simp [Tx.committed]) (fun _ _ a => a) (fun a => .inr (lateError_some a))) (.commit _ (by simp [lateError]; grind) (.inr ⟨h2, h3, lateError_idle h4⟩))
+      (c1 ▸ hmain.imp rfl id (by simp [Tx.committed]) (fun _ _ a => a) (fun a => .inr (lateError_some a))) (.commit _ (by simp [lateError]; grind) (by simp [lateError, dispatching, c1, h4]) (.inr ⟨h2, h3, lateError_idle h4⟩))
 
 theorem good_next {p o w w'} (h : Inv p o w) (hw : w' ∈ next p o w) : Good p o w w' := by
   rcases next_cases.1 hw with ⟨s, main, hm, rfl⟩ | ⟨hm, a, tasks, ht, rfl⟩ | ⟨x, hx, hb⟩
@@ -557,7 +557,7 @@ theorem Later.inv {p o w w'} (h : Later p o w w') (hi : Inv p o w) : Inv p o w' 
 
 /-- One step, seen from one transaction. -/
 theorem step_act {p o w w' t x x'} (h : Inv p o w) (hw : w' ∈ next p o w) (hx : w.tx t = some x) (hx' : w'.tx t = some x') :
-    Act p o (canStart p w x = true) w.stores w'.stores x (w.tasksOf t) (w.endingsOf t) x' (w'.tasksOf t) (w'.endingsOf t) := by
+    Act p o (canStart p w x = true) (dispatching w' x.id) w.stores w'.stores x (w.tasksOf t) (w.endingsOf t) x' (w'.tasksOf t) (w'.endingsOf t) := by
   obtain ⟨_, h1, _, h3⟩ := (good_next h hw).act t x hx
   cases h1.symm.trans hx'; exact h3
 

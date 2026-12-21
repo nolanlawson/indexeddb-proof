@@ -10,7 +10,7 @@ variable [Backend]
 def Condemned (x : Tx) (T : List Task) (L : List Ev) : Prop :=
   x.doomed.isSome ∧ Task.complete x.id ∉ T ∧ Ev.complete x.id ∉ L
 
-theorem Act.condemned {p o C S S' x T L x' T' L'} (a : Act p o C S S' x T L x' T' L')
+theorem Act.condemned {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L')
     (h : Condemned x T L) : Condemned x' T' L' := by
   obtain ⟨h1, h2, h3⟩ := h
   cases a <;>
