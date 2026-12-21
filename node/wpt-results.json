@@ -39,7 +39,7 @@
  "results": [
   {
    "file": "abort-in-initial-upgradeneeded.any.js",
-   "ms": 136,
+   "ms": 184,
    "harness": "OK",
    "tests": [
     {
@@ -50,7 +50,7 @@
   },
   {
    "file": "bindings-inject-keys-bypass.any.js",
-   "ms": 133,
+   "ms": 193,
    "harness": "OK",
    "tests": [
     {
@@ -61,7 +61,7 @@
   },
   {
    "file": "bindings-inject-values-bypass.any.js",
-   "ms": 193,
+   "ms": 195,
    "harness": "OK",
    "tests": [
     {
@@ -76,7 +76,7 @@
   },
   {
    "file": "blob-composite-blob-reads.any.js",
-   "ms": 305,
+   "ms": 244,
    "harness": "OK",
    "tests": [
     {
@@ -91,7 +91,7 @@
   },
   {
    "file": "blob-contenttype.any.js",
-   "ms": 187,
+   "ms": 190,
    "harness": "OK",
    "tests": [
     {
@@ -103,7 +103,7 @@
   },
   {
    "file": "blob-delete-objectstore-db.any.js",
-   "ms": 136,
+   "ms": 185,
    "harness": "OK",
    "tests": [
     {
@@ -114,7 +114,7 @@
   },
   {
    "file": "blob-slice-put.any.js",
-   "ms": 199,
+   "ms": 196,
    "harness": "OK",
    "tests": [
     {
@@ -129,7 +129,7 @@
   },
   {
    "file": "blob-valid-after-abort.any.js",
-   "ms": 193,
+   "ms": 140,
    "harness": "OK",
    "tests": [
     {
@@ -140,7 +140,7 @@
   },
   {
    "file": "blob-valid-after-deletion.any.js",
-   "ms": 139,
+   "ms": 141,
    "harness": "OK",
    "tests": [
     {
@@ -162,7 +162,7 @@
   },
   {
    "file": "clone-before-keypath-eval.any.js",
-   "ms": 209,
+   "ms": 207,
    "harness": "OK",
    "tests": [
     {
@@ -193,7 +193,7 @@
   },
   {
    "file": "close-in-upgradeneeded.any.js",
-   "ms": 186,
+   "ms": 141,
    "harness": "OK",
    "tests": [
     {
@@ -204,7 +204,7 @@
   },
   {
    "file": "crashtests/create-index.any.js",
-   "ms": 192,
+   "ms": 185,
    "harness": "OK",
    "tests": [
     {
@@ -215,7 +215,7 @@
   },
   {
    "file": "cursor-overloads.any.js",
-   "ms": 192,
+   "ms": 184,
    "harness": "OK",
    "tests": [
     {
@@ -226,7 +226,7 @@
   },
   {
    "file": "delete-range.any.js",
-   "ms": 189,
+   "ms": 192,
    "harness": "OK",
    "tests": [
     {
@@ -249,7 +249,7 @@
   },
   {
    "file": "delete-request-queue.any.js",
-   "ms": 133,
+   "ms": 190,
    "harness": "OK",
    "tests": [
     {
@@ -260,7 +260,7 @@
   },
   {
    "file": "error-attributes.any.js",
-   "ms": 137,
+   "ms": 139,
    "harness": "OK",
    "tests": [
     {
@@ -271,7 +271,7 @@
   },
   {
    "file": "event-dispatch-active-flag.any.js",
-   "ms": 211,
+   "ms": 202,
    "harness": "OK",
    "tests": [
     {
@@ -294,7 +294,7 @@
   },
   {
    "file": "fire-error-event-exception.any.js",
-   "ms": 288,
+   "ms": 233,
    "harness": "OK",
    "tests": [
     {
@@ -369,7 +369,7 @@
   },
   {
    "file": "fire-success-event-exception.any.js",
-   "ms": 188,
+   "ms": 205,
    "harness": "OK",
    "tests": [
     {
@@ -400,7 +400,7 @@
   },
   {
    "file": "fire-upgradeneeded-event-exception.any.js",
-   "ms": 188,
+   "ms": 202,
    "harness": "OK",
    "tests": [
     {
@@ -431,7 +431,7 @@
   },
   {
    "file": "get-databases.any.js",
-   "ms": 2136,
+   "ms": 2187,
    "harness": "OK",
    "tests": [
     {
@@ -458,7 +458,7 @@
   },
   {
    "file": "globalscope-indexedDB-SameObject.any.js",
-   "ms": 178,
+   "ms": 128,
    "harness": "OK",
    "tests": [
     {
@@ -469,7 +469,7 @@
   },
   {
    "file": "historical.any.js",
-   "ms": 130,
+   "ms": 128,
    "harness": "OK",
    "tests": [
     {
@@ -560,7 +560,7 @@
   },
   {
    "file": "idb-binary-key-detached.any.js",
-   "ms": 139,
+   "ms": 198,
    "harness": "OK",
    "tests": [
     {
@@ -575,7 +575,7 @@
   },
   {
    "file": "idb-binary-key-roundtrip.any.js",
-   "ms": 288,
+   "ms": 283,
    "harness": "OK",
    "tests": [
     {
@@ -647,7 +647,7 @@
   },
   {
    "file": "idb-explicit-commit-throw.any.js",
-   "ms": 201,
+   "ms": 207,
    "harness": "OK",
    "tests": [
     {
@@ -658,7 +658,7 @@
   },
   {
    "file": "idb-explicit-commit.any.js",
-   "ms": 236,
+   "ms": 172,
    "harness": "OK",
    "tests": [
     {
@@ -713,7 +713,7 @@
   },
   {
    "file": "idb_binary_key_conversion.any.js",
-   "ms": 181,
+   "ms": 184,
    "harness": "OK",
    "tests": [
     {
@@ -740,7 +740,7 @@
   },
   {
    "file": "idbcursor-advance-continue-async.any.js",
-   "ms": 208,
+   "ms": 210,
    "harness": "OK",
    "tests": [
     {
@@ -763,7 +763,7 @@
   },
   {
    "file": "idbcursor-advance-exception-order.any.js",
-   "ms": 200,
+   "ms": 149,
    "harness": "OK",
    "tests": [
     {
@@ -782,7 +782,7 @@
   },
   {
    "file": "idbcursor-advance-invalid.any.js",
-   "ms": 218,
+   "ms": 202,
    "harness": "OK",
    "tests": [
     {
@@ -813,7 +813,7 @@
   },
   {
    "file": "idbcursor-advance.any.js",
-   "ms": 222,
+   "ms": 214,
    "harness": "OK",
    "tests": [
     {
@@ -844,7 +844,7 @@
   },
   {
    "file": "idbcursor-continue-exception-order.any.js",
-   "ms": 140,
+   "ms": 203,
    "harness": "OK",
    "tests": [
     {
@@ -863,7 +863,7 @@
   },
   {
    "file": "idbcursor-continue.any.js",
-   "ms": 178,
+   "ms": 185,
    "harness": "OK",
    "tests": [
     {
@@ -902,7 +902,7 @@
   },
   {
    "file": "idbcursor-continuePrimaryKey-exception-order.any.js",
-   "ms": 301,
+   "ms": 303,
    "harness": "OK",
    "tests": [
     {
@@ -961,7 +961,7 @@
   },
   {
    "file": "idbcursor-continuePrimaryKey-exceptions.any.js",
-   "ms": 203,
+   "ms": 196,
    "harness": "OK",
    "tests": [
     {
@@ -980,7 +980,7 @@
   },
   {
    "file": "idbcursor-continuePrimaryKey.any.js",
-   "ms": 220,
+   "ms": 222,
    "harness": "OK",
    "tests": [
     {
@@ -995,7 +995,7 @@
   },
   {
    "file": "idbcursor-delete-exception-order.any.js",
-   "ms": 141,
+   "ms": 212,
    "harness": "OK",
    "tests": [
     {
@@ -1014,7 +1014,7 @@
   },
   {
    "file": "idbcursor-direction-index-keyrange.any.js",
-   "ms": 210,
+   "ms": 216,
    "harness": "OK",
    "tests": [
     {
@@ -1037,7 +1037,7 @@
   },
   {
    "file": "idbcursor-direction-index.any.js",
-   "ms": 210,
+   "ms": 184,
    "harness": "OK",
    "tests": [
     {
@@ -1060,7 +1060,7 @@
   },
   {
    "file": "idbcursor-direction-objectstore-keyrange.any.js",
-   "ms": 208,
+   "ms": 206,
    "harness": "OK",
    "tests": [
     {
@@ -1083,7 +1083,7 @@
   },
   {
    "file": "idbcursor-direction-objectstore.any.js",
-   "ms": 178,
+   "ms": 162,
    "harness": "OK",
    "tests": [
     {
@@ -1106,7 +1106,7 @@
   },
   {
    "file": "idbcursor-direction.any.js",
-   "ms": 195,
+   "ms": 141,
    "harness": "OK",
    "tests": [
     {
@@ -1133,7 +1133,7 @@
   },
   {
    "file": "idbcursor-iterating-update.any.js",
-   "ms": 137,
+   "ms": 203,
    "harness": "OK",
    "tests": [
     {
@@ -1148,7 +1148,7 @@
   },
   {
    "file": "idbcursor-key.any.js",
-   "ms": 137,
+   "ms": 200,
    "harness": "OK",
    "tests": [
     {
@@ -1167,7 +1167,7 @@
   },
   {
    "file": "idbcursor-primarykey.any.js",
-   "ms": 140,
+   "ms": 203,
    "harness": "OK",
    "tests": [
     {
@@ -1186,7 +1186,7 @@
   },
   {
    "file": "idbcursor-request-source.any.js",
-   "ms": 254,
+   "ms": 246,
    "harness": "OK",
    "tests": [
     {
@@ -1225,7 +1225,7 @@
   },
   {
    "file": "idbcursor-request.any.js",
-   "ms": 215,
+   "ms": 203,
    "harness": "OK",
    "tests": [
     {
@@ -1248,7 +1248,7 @@
   },
   {
    "file": "idbcursor-reused.any.js",
-   "ms": 186,
+   "ms": 195,
    "harness": "OK",
    "tests": [
     {
@@ -1259,7 +1259,7 @@
   },
   {
    "file": "idbcursor-source.any.js",
-   "ms": 140,
+   "ms": 193,
    "harness": "OK",
    "tests": [
     {
@@ -1274,7 +1274,7 @@
   },
   {
    "file": "idbcursor-update-exception-order.any.js",
-   "ms": 198,
+   "ms": 215,
    "harness": "OK",
    "tests": [
     {
@@ -1297,7 +1297,7 @@
   },
   {
    "file": "idbcursor_advance_index.any.js",
-   "ms": 157,
+   "ms": 161,
    "harness": "OK",
    "tests": [
     {
@@ -1336,7 +1336,7 @@
   },
   {
    "file": "idbcursor_advance_objectstore.any.js",
-   "ms": 209,
+   "ms": 143,
    "harness": "OK",
    "tests": [
     {
@@ -1363,7 +1363,7 @@
   },
   {
    "file": "idbcursor_continue_delete_objectstore.any.js",
-   "ms": 198,
+   "ms": 141,
    "harness": "OK",
    "tests": [
     {
@@ -1374,7 +1374,7 @@
   },
   {
    "file": "idbcursor_continue_index.any.js",
-   "ms": 224,
+   "ms": 236,
    "harness": "OK",
    "tests": [
     {
@@ -1421,7 +1421,7 @@
   },
   {
    "file": "idbcursor_continue_invalid.any.js",
-   "ms": 202,
+   "ms": 199,
    "harness": "OK",
    "tests": [
     {
@@ -1432,7 +1432,7 @@
   },
   {
    "file": "idbcursor_continue_objectstore.any.js",
-   "ms": 155,
+   "ms": 158,
    "harness": "OK",
    "tests": [
     {
@@ -1471,7 +1471,7 @@
   },
   {
    "file": "idbcursor_delete_index.any.js",
-   "ms": 166,
+   "ms": 158,
    "harness": "OK",
    "tests": [
     {
@@ -1498,7 +1498,7 @@
   },
   {
    "file": "idbcursor_delete_objectstore.any.js",
-   "ms": 196,
+   "ms": 200,
    "harness": "OK",
    "tests": [
     {
@@ -1525,7 +1525,7 @@
   },
   {
    "file": "idbcursor_iterating.any.js",
-   "ms": 779,
+   "ms": 743,
    "harness": "OK",
    "tests": [
     {
@@ -1536,7 +1536,7 @@
   },
   {
    "file": "idbcursor_update_index.any.js",
-   "ms": 222,
+   "ms": 224,
    "harness": "OK",
    "tests": [
     {
@@ -1579,7 +1579,7 @@
   },
   {
    "file": "idbcursor_update_objectstore.any.js",
-   "ms": 160,
+   "ms": 223,
    "harness": "OK",
    "tests": [
     {
@@ -1622,7 +1622,7 @@
   },
   {
    "file": "idbdatabase-createObjectStore-exception-order.any.js",
-   "ms": 201,
+   "ms": 141,
    "harness": "OK",
    "tests": [
     {
@@ -1645,7 +1645,7 @@
   },
   {
    "file": "idbdatabase-deleteObjectStore-exception-order.any.js",
-   "ms": 177,
+   "ms": 200,
    "harness": "OK",
    "tests": [
     {
@@ -1660,7 +1660,7 @@
   },
   {
    "file": "idbdatabase-transaction-exception-order.any.js",
-   "ms": 136,
+   "ms": 140,
    "harness": "OK",
    "tests": [
     {
@@ -1683,7 +1683,7 @@
   },
   {
    "file": "idbdatabase_close.any.js",
-   "ms": 179,
+   "ms": 141,
    "harness": "OK",
    "tests": [
     {
@@ -1698,7 +1698,7 @@
   },
   {
    "file": "idbdatabase_createObjectStore.any.js",
-   "ms": 2022,
+   "ms": 1950,
    "harness": "OK",
    "tests": [
     {
@@ -1813,7 +1813,7 @@
   },
   {
    "file": "idbdatabase_deleteObjectStore.any.js",
-   "ms": 187,
+   "ms": 201,
    "harness": "OK",
    "tests": [
     {
@@ -1832,7 +1832,7 @@
   },
   {
    "file": "idbdatabase_transaction.any.js",
-   "ms": 164,
+   "ms": 201,
    "harness": "OK",
    "tests": [
     {
@@ -1859,7 +1859,7 @@
   },
   {
    "file": "idbfactory-deleteDatabase-request-success.any.js",
-   "ms": 140,
+   "ms": 158,
    "harness": "OK",
    "tests": [
     {
@@ -1870,7 +1870,7 @@
   },
   {
    "file": "idbfactory-open-error-properties.any.js",
-   "ms": 189,
+   "ms": 181,
    "harness": "OK",
    "tests": [
     {
@@ -1881,7 +1881,7 @@
   },
   {
    "file": "idbfactory-open-request-error.any.js",
-   "ms": 186,
+   "ms": 187,
    "harness": "OK",
    "tests": [
     {
@@ -1892,7 +1892,7 @@
   },
   {
    "file": "idbfactory-open-request-success.any.js",
-   "ms": 189,
+   "ms": 177,
    "harness": "OK",
    "tests": [
     {
@@ -1903,7 +1903,7 @@
   },
   {
    "file": "idbfactory_cmp.any.js",
-   "ms": 192,
+   "ms": 184,
    "harness": "OK",
    "tests": [
     {
@@ -1958,7 +1958,7 @@
   },
   {
    "file": "idbfactory_deleteDatabase.any.js",
-   "ms": 142,
+   "ms": 141,
    "harness": "OK",
    "tests": [
     {
@@ -1981,7 +1981,7 @@
   },
   {
    "file": "idbfactory_open.any.js",
-   "ms": 204,
+   "ms": 221,
    "harness": "OK",
    "tests": [
     {
@@ -2104,7 +2104,7 @@
   },
   {
    "file": "idbindex-getAll-enforcerange.any.js",
-   "ms": 153,
+   "ms": 192,
    "harness": "OK",
    "tests": [
     {
@@ -2115,7 +2115,7 @@
   },
   {
    "file": "idbindex-getAllKeys-enforcerange.any.js",
-   "ms": 194,
+   "ms": 183,
    "harness": "OK",
    "tests": [
     {
@@ -2126,7 +2126,7 @@
   },
   {
    "file": "idbindex-multientry.any.js",
-   "ms": 851,
+   "ms": 863,
    "harness": "OK",
    "tests": [
     {
@@ -2145,7 +2145,7 @@
   },
   {
    "file": "idbindex-objectStore-SameObject.any.js",
-   "ms": 165,
+   "ms": 195,
    "harness": "OK",
    "tests": [
     {
@@ -2156,7 +2156,7 @@
   },
   {
    "file": "idbindex-query-exception-order.any.js",
-   "ms": 245,
+   "ms": 256,
    "harness": "OK",
    "tests": [
     {
@@ -2211,7 +2211,7 @@
   },
   {
    "file": "idbindex-rename-abort.any.js",
-   "ms": 205,
+   "ms": 168,
    "harness": "OK",
    "tests": [
     {
@@ -2226,7 +2226,7 @@
   },
   {
    "file": "idbindex-rename-errors.any.js",
-   "ms": 218,
+   "ms": 181,
    "harness": "OK",
    "tests": [
     {
@@ -2257,7 +2257,7 @@
   },
   {
    "file": "idbindex-rename.any.js",
-   "ms": 237,
+   "ms": 209,
    "harness": "OK",
    "tests": [
     {
@@ -2300,7 +2300,7 @@
   },
   {
    "file": "idbindex-request-source.any.js",
-   "ms": 154,
+   "ms": 222,
    "harness": "OK",
    "tests": [
     {
@@ -2335,7 +2335,7 @@
   },
   {
    "file": "idbindex_count.any.js",
-   "ms": 149,
+   "ms": 181,
    "harness": "OK",
    "tests": [
     {
@@ -2358,7 +2358,7 @@
   },
   {
    "file": "idbindex_get.any.js",
-   "ms": 210,
+   "ms": 165,
    "harness": "OK",
    "tests": [
     {
@@ -2397,7 +2397,7 @@
   },
   {
    "file": "idbindex_getAll-options.any.js",
-   "ms": 3611,
+   "ms": 3505,
    "harness": "OK",
    "tests": [
     {
@@ -2524,7 +2524,7 @@
   },
   {
    "file": "idbindex_getAll.any.js",
-   "ms": 1177,
+   "ms": 1339,
    "harness": "OK",
    "tests": [
     {
@@ -2615,7 +2615,7 @@
   },
   {
    "file": "idbindex_getAllKeys-options.any.js",
-   "ms": 3487,
+   "ms": 3218,
    "harness": "OK",
    "tests": [
     {
@@ -2738,7 +2738,7 @@
   },
   {
    "file": "idbindex_getAllKeys.any.js",
-   "ms": 1034,
+   "ms": 1092,
    "harness": "OK",
    "tests": [
     {
@@ -2825,7 +2825,7 @@
   },
   {
    "file": "idbindex_getAllRecords.any.js",
-   "ms": 2793,
+   "ms": 2997,
    "harness": "OK",
    "tests": [
     {
@@ -2948,7 +2948,7 @@
   },
   {
    "file": "idbindex_getKey.any.js",
-   "ms": 160,
+   "ms": 195,
    "harness": "OK",
    "tests": [
     {
@@ -2987,7 +2987,7 @@
   },
   {
    "file": "idbindex_indexNames.any.js",
-   "ms": 193,
+   "ms": 138,
    "harness": "OK",
    "tests": [
     {
@@ -2998,7 +2998,7 @@
   },
   {
    "file": "idbindex_keyPath.any.js",
-   "ms": 199,
+   "ms": 193,
    "harness": "OK",
    "tests": [
     {
@@ -3017,7 +3017,7 @@
   },
   {
    "file": "idbindex_openCursor.any.js",
-   "ms": 172,
+   "ms": 147,
    "harness": "OK",
    "tests": [
     {
@@ -3036,7 +3036,7 @@
   },
   {
    "file": "idbindex_openKeyCursor.any.js",
-   "ms": 191,
+   "ms": 152,
    "harness": "OK",
    "tests": [
     {
@@ -3059,7 +3059,7 @@
   },
   {
    "file": "idbindex_reverse_cursor.any.js",
-   "ms": 186,
+   "ms": 200,
    "harness": "OK",
    "tests": [
     {
@@ -3074,7 +3074,7 @@
   },
   {
    "file": "idbindex_tombstones.any.js",
-   "ms": 215,
+   "ms": 209,
    "harness": "OK",
    "tests": [
     {
@@ -3097,7 +3097,7 @@
   },
   {
    "file": "idbkeyrange-includes.any.js",
-   "ms": 185,
+   "ms": 186,
    "harness": "OK",
    "tests": [
     {
@@ -3148,7 +3148,7 @@
   },
   {
    "file": "idbkeyrange.any.js",
-   "ms": 185,
+   "ms": 177,
    "harness": "OK",
    "tests": [
     {
@@ -3195,7 +3195,7 @@
   },
   {
    "file": "idbkeyrange_incorrect.any.js",
-   "ms": 185,
+   "ms": 192,
    "harness": "OK",
    "tests": [
     {
@@ -3230,7 +3230,7 @@
   },
   {
    "file": "idbobjectstore-add-put-exception-order.any.js",
-   "ms": 209,
+   "ms": 207,
    "harness": "OK",
    "tests": [
     {
@@ -3261,7 +3261,7 @@
   },
   {
    "file": "idbobjectstore-clear-exception-order.any.js",
-   "ms": 191,
+   "ms": 131,
    "harness": "OK",
    "tests": [
     {
@@ -3276,7 +3276,7 @@
   },
   {
    "file": "idbobjectstore-delete-exception-order.any.js",
-   "ms": 192,
+   "ms": 188,
    "harness": "OK",
    "tests": [
     {
@@ -3295,7 +3295,7 @@
   },
   {
    "file": "idbobjectstore-deleteIndex-exception-order.any.js",
-   "ms": 203,
+   "ms": 138,
    "harness": "OK",
    "tests": [
     {
@@ -3314,7 +3314,7 @@
   },
   {
    "file": "idbobjectstore-getAll-enforcerange.any.js",
-   "ms": 188,
+   "ms": 131,
    "harness": "OK",
    "tests": [
     {
@@ -3336,7 +3336,7 @@
   },
   {
    "file": "idbobjectstore-index-finished.any.js",
-   "ms": 185,
+   "ms": 188,
    "harness": "OK",
    "tests": [
     {
@@ -3347,7 +3347,7 @@
   },
   {
    "file": "idbobjectstore-put-unique-index-constraint-is-atomic.any.js",
-   "ms": 194,
+   "ms": 190,
    "harness": "OK",
    "tests": [
     {
@@ -3358,7 +3358,7 @@
   },
   {
    "file": "idbobjectstore-query-exception-order.any.js",
-   "ms": 262,
+   "ms": 182,
    "harness": "OK",
    "tests": [
     {
@@ -3413,7 +3413,7 @@
   },
   {
    "file": "idbobjectstore-rename-abort.any.js",
-   "ms": 199,
+   "ms": 134,
    "harness": "OK",
    "tests": [
     {
@@ -3428,7 +3428,7 @@
   },
   {
    "file": "idbobjectstore-rename-errors.any.js",
-   "ms": 212,
+   "ms": 213,
    "harness": "OK",
    "tests": [
     {
@@ -3459,7 +3459,7 @@
   },
   {
    "file": "idbobjectstore-rename-store.any.js",
-   "ms": 244,
+   "ms": 240,
    "harness": "OK",
    "tests": [
     {
@@ -3510,7 +3510,7 @@
   },
   {
    "file": "idbobjectstore-request-source.any.js",
-   "ms": 234,
+   "ms": 237,
    "harness": "OK",
    "tests": [
     {
@@ -3561,7 +3561,7 @@
   },
   {
    "file": "idbobjectstore-transaction-SameObject.any.js",
-   "ms": 174,
+   "ms": 128,
    "harness": "OK",
    "tests": [
     {
@@ -3572,7 +3572,7 @@
   },
   {
    "file": "idbobjectstore_add.any.js",
-   "ms": 238,
+   "ms": 168,
    "harness": "OK",
    "tests": [
     {
@@ -3643,7 +3643,7 @@
   },
   {
    "file": "idbobjectstore_clear.any.js",
-   "ms": 206,
+   "ms": 197,
    "harness": "OK",
    "tests": [
     {
@@ -3666,7 +3666,7 @@
   },
   {
    "file": "idbobjectstore_count.any.js",
-   "ms": 180,
+   "ms": 145,
    "harness": "OK",
    "tests": [
     {
@@ -3689,7 +3689,7 @@
   },
   {
    "file": "idbobjectstore_createIndex.any.js",
-   "ms": 270,
+   "ms": 247,
    "harness": "OK",
    "tests": [
     {
@@ -3784,7 +3784,7 @@
   },
   {
    "file": "idbobjectstore_delete.any.js",
-   "ms": 215,
+   "ms": 210,
    "harness": "OK",
    "tests": [
     {
@@ -3819,7 +3819,7 @@
   },
   {
    "file": "idbobjectstore_deleteIndex.any.js",
-   "ms": 194,
+   "ms": 191,
    "harness": "OK",
    "tests": [
     {
@@ -3830,7 +3830,7 @@
   },
   {
    "file": "idbobjectstore_get.any.js",
-   "ms": 205,
+   "ms": 198,
    "harness": "OK",
    "tests": [
     {
@@ -3865,7 +3865,7 @@
   },
   {
    "file": "idbobjectstore_getAll-options.any.js",
-   "ms": 1803,
+   "ms": 2248,
    "harness": "OK",
    "tests": [
     {
@@ -3968,7 +3968,7 @@
   },
   {
    "file": "idbobjectstore_getAll.any.js",
-   "ms": 1141,
+   "ms": 1003,
    "harness": "OK",
    "tests": [
     {
@@ -4055,7 +4055,7 @@
   },
   {
    "file": "idbobjectstore_getAllKeys-options.any.js",
-   "ms": 1937,
+   "ms": 1707,
    "harness": "OK",
    "tests": [
     {
@@ -4154,7 +4154,7 @@
   },
   {
    "file": "idbobjectstore_getAllKeys.any.js",
-   "ms": 798,
+   "ms": 1032,
    "harness": "OK",
    "tests": [
     {
@@ -4233,7 +4233,7 @@
   },
   {
    "file": "idbobjectstore_getAllRecords.any.js",
-   "ms": 1901,
+   "ms": 2254,
    "harness": "OK",
    "tests": [
     {
@@ -4340,7 +4340,7 @@
   },
   {
    "file": "idbobjectstore_getKey.any.js",
-   "ms": 1827,
+   "ms": 1296,
    "harness": "OK",
    "tests": [
     {
@@ -4415,7 +4415,7 @@
   },
   {
    "file": "idbobjectstore_index.any.js",
-   "ms": 186,
+   "ms": 190,
    "harness": "OK",
    "tests": [
     {
@@ -4426,7 +4426,7 @@
   },
   {
    "file": "idbobjectstore_keyPath.any.js",
-   "ms": 184,
+   "ms": 189,
    "harness": "OK",
    "tests": [
     {
@@ -4437,7 +4437,7 @@
   },
   {
    "file": "idbobjectstore_openCursor.any.js",
-   "ms": 210,
+   "ms": 207,
    "harness": "OK",
    "tests": [
     {
@@ -4448,7 +4448,7 @@
   },
   {
    "file": "idbobjectstore_openCursor_invalid.any.js",
-   "ms": 187,
+   "ms": 197,
    "harness": "OK",
    "tests": [
     {
@@ -4459,7 +4459,7 @@
   },
   {
    "file": "idbobjectstore_openKeyCursor.any.js",
-   "ms": 152,
+   "ms": 158,
    "harness": "OK",
    "tests": [
     {
@@ -4486,7 +4486,7 @@
   },
   {
    "file": "idbobjectstore_put.any.js",
-   "ms": 161,
+   "ms": 230,
    "harness": "OK",
    "tests": [
     {
@@ -4557,7 +4557,7 @@
   },
   {
    "file": "idbrequest-onupgradeneeded.any.js",
-   "ms": 184,
+   "ms": 190,
    "harness": "OK",
    "tests": [
     {
@@ -4580,7 +4580,7 @@
   },
   {
    "file": "idbrequest_error.any.js",
-   "ms": 186,
+   "ms": 178,
    "harness": "OK",
    "tests": [
     {
@@ -4591,7 +4591,7 @@
   },
   {
    "file": "idbrequest_result.any.js",
-   "ms": 160,
+   "ms": 182,
    "harness": "OK",
    "tests": [
     {
@@ -4602,7 +4602,7 @@
   },
   {
    "file": "idbtransaction-db-SameObject.any.js",
-   "ms": 125,
+   "ms": 178,
    "harness": "OK",
    "tests": [
     {
@@ -4613,7 +4613,7 @@
   },
   {
    "file": "idbtransaction-objectStore-exception-order.any.js",
-   "ms": 185,
+   "ms": 181,
    "harness": "OK",
    "tests": [
     {
@@ -4624,7 +4624,7 @@
   },
   {
    "file": "idbtransaction-objectStore-finished.any.js",
-   "ms": 177,
+   "ms": 183,
    "harness": "OK",
    "tests": [
     {
@@ -4635,7 +4635,7 @@
   },
   {
    "file": "idbtransaction-oncomplete.any.js",
-   "ms": 126,
+   "ms": 180,
    "harness": "OK",
    "tests": [
     {
@@ -4646,7 +4646,7 @@
   },
   {
    "file": "idbtransaction.any.js",
-   "ms": 127,
+   "ms": 181,
    "harness": "OK",
    "tests": [
     {
@@ -4661,7 +4661,7 @@
   },
   {
    "file": "idbtransaction_abort.any.js",
-   "ms": 192,
+   "ms": 191,
    "harness": "OK",
    "tests": [
     {
@@ -4680,7 +4680,7 @@
   },
   {
    "file": "idbtransaction_objectStoreNames.any.js",
-   "ms": 148,
+   "ms": 160,
    "harness": "OK",
    "tests": [
     {
@@ -4719,7 +4719,7 @@
   },
   {
    "file": "idbversionchangeevent.any.js",
-   "ms": 161,
+   "ms": 210,
    "harness": "OK",
    "tests": [
     {
@@ -4730,7 +4730,7 @@
   },
   {
    "file": "idlharness.any.js",
-   "ms": 504,
+   "ms": 429,
    "harness": "OK",
    "tests": [
     {
@@ -5566,7 +5566,7 @@
   },
   {
    "file": "index_sort_order.any.js",
-   "ms": 136,
+   "ms": 186,
    "harness": "OK",
    "tests": [
     {
@@ -5577,7 +5577,7 @@
   },
   {
    "file": "interleaved-cursors-large.any.js",
-   "ms": 3560,
+   "ms": 3456,
    "harness": "OK",
    "tests": [
     {
@@ -5588,7 +5588,7 @@
   },
   {
    "file": "interleaved-cursors-small.any.js",
-   "ms": 1650,
+   "ms": 1707,
    "harness": "OK",
    "tests": [
     {
@@ -5607,7 +5607,7 @@
   },
   {
    "file": "key-conversion-exceptions.any.js",
-   "ms": 421,
+   "ms": 318,
    "harness": "OK",
    "tests": [
     {
@@ -5722,7 +5722,7 @@
   },
   {
    "file": "key_invalid.any.js",
-   "ms": 218,
+   "ms": 317,
    "harness": "OK",
    "tests": [
     {
@@ -5865,7 +5865,7 @@
   },
   {
    "file": "key_valid.any.js",
-   "ms": 261,
+   "ms": 192,
    "harness": "OK",
    "tests": [
     {
@@ -5944,7 +5944,7 @@
   },
   {
    "file": "keygenerator.any.js",
-   "ms": 348,
+   "ms": 328,
    "harness": "OK",
    "tests": [
     {
@@ -6035,7 +6035,7 @@
   },
   {
    "file": "keyorder.any.js",
-   "ms": 440,
+   "ms": 397,
    "harness": "OK",
    "tests": [
     {
@@ -6138,7 +6138,7 @@
   },
   {
    "file": "keypath-exceptions.any.js",
-   "ms": 145,
+   "ms": 204,
    "harness": "OK",
    "tests": [
     {
@@ -6169,7 +6169,7 @@
   },
   {
    "file": "keypath-special-identifiers.any.js",
-   "ms": 205,
+   "ms": 198,
    "harness": "OK",
    "tests": [
     {
@@ -6202,7 +6202,7 @@
   },
   {
    "file": "keypath.any.js",
-   "ms": 159,
+   "ms": 170,
    "harness": "OK",
    "tests": [
     {
@@ -6290,7 +6290,7 @@
   },
   {
    "file": "keypath_invalid.any.js",
-   "ms": 134,
+   "ms": 202,
    "harness": "OK",
    "tests": [
     {
@@ -6393,7 +6393,7 @@
   },
   {
    "file": "keypath_maxsize.any.js",
-   "ms": 198,
+   "ms": 184,
    "harness": "OK",
    "tests": [
     {
@@ -6412,7 +6412,7 @@
   },
   {
    "file": "large-requests-abort.any.js",
-   "ms": 162,
+   "ms": 190,
    "harness": "OK",
    "tests": [
     {
@@ -6435,7 +6435,7 @@
   },
   {
    "file": "list_ordering.any.js",
-   "ms": 190,
+   "ms": 141,
    "harness": "OK",
    "tests": [
     {
@@ -6454,7 +6454,7 @@
   },
   {
    "file": "name-scopes.any.js",
-   "ms": 167,
+   "ms": 210,
    "harness": "OK",
    "tests": [
     {
@@ -6469,7 +6469,7 @@
   },
   {
    "file": "nested-cloning-basic.any.js",
-   "ms": 244,
+   "ms": 247,
    "harness": "OK",
    "tests": [
     {
@@ -6484,7 +6484,7 @@
   },
   {
    "file": "nested-cloning-large-multiple.any.js",
-   "ms": 1187,
+   "ms": 1296,
    "harness": "OK",
    "tests": [
     {
@@ -6499,7 +6499,7 @@
   },
   {
    "file": "nested-cloning-large.any.js",
-   "ms": 847,
+   "ms": 948,
    "harness": "OK",
    "tests": [
     {
@@ -6534,7 +6534,7 @@
   },
   {
    "file": "nested-cloning-small.any.js",
-   "ms": 660,
+   "ms": 686,
    "harness": "OK",
    "tests": [
     {
@@ -6565,7 +6565,7 @@
   },
   {
    "file": "objectstore_keyorder.any.js",
-   "ms": 206,
+   "ms": 193,
    "harness": "OK",
    "tests": [
     {
@@ -6576,7 +6576,7 @@
   },
   {
    "file": "open-request-queue.any.js",
-   "ms": 137,
+   "ms": 193,
    "harness": "OK",
    "tests": [
     {
@@ -6587,7 +6587,7 @@
   },
   {
    "file": "parallel-cursors-upgrade.any.js",
-   "ms": 862,
+   "ms": 755,
    "harness": "OK",
    "tests": [
     {
@@ -6610,7 +6610,7 @@
   },
   {
    "file": "reading-autoincrement-indexes-cursors.any.js",
-   "ms": 265,
+   "ms": 250,
    "harness": "OK",
    "tests": [
     {
@@ -6633,7 +6633,7 @@
   },
   {
    "file": "reading-autoincrement-indexes.any.js",
-   "ms": 206,
+   "ms": 232,
    "harness": "OK",
    "tests": [
     {
@@ -6664,7 +6664,7 @@
   },
   {
    "file": "reading-autoincrement-store-cursors.any.js",
-   "ms": 167,
+   "ms": 231,
    "harness": "OK",
    "tests": [
     {
@@ -6679,7 +6679,7 @@
   },
   {
    "file": "reading-autoincrement-store.any.js",
-   "ms": 212,
+   "ms": 238,
    "harness": "OK",
    "tests": [
     {
@@ -6698,7 +6698,7 @@
   },
   {
    "file": "request-abort-ordering.any.js",
-   "ms": 209,
+   "ms": 174,
    "harness": "OK",
    "tests": [
     {
@@ -6709,7 +6709,7 @@
   },
   {
    "file": "request-event-ordering-large-mixed-with-small-values.any.js",
-   "ms": 370,
+   "ms": 413,
    "harness": "OK",
    "tests": [
     {
@@ -6720,7 +6720,7 @@
   },
   {
    "file": "request-event-ordering-large-then-small-values.any.js",
-   "ms": 214,
+   "ms": 262,
    "harness": "OK",
    "tests": [
     {
@@ -6731,7 +6731,7 @@
   },
   {
    "file": "request-event-ordering-large-values.any.js",
-   "ms": 239,
+   "ms": 233,
    "harness": "OK",
    "tests": [
     {
@@ -6742,7 +6742,7 @@
   },
   {
    "file": "request-event-ordering-reads.any.js",
-   "ms": 299,
+   "ms": 244,
    "harness": "OK",
    "tests": [
     {
@@ -6753,7 +6753,7 @@
   },
   {
    "file": "request-event-ordering-small-values.any.js",
-   "ms": 159,
+   "ms": 211,
    "harness": "OK",
    "tests": [
     {
@@ -6764,7 +6764,7 @@
   },
   {
    "file": "request_bubble-and-capture.any.js",
-   "ms": 197,
+   "ms": 198,
    "harness": "OK",
    "tests": [
     {
@@ -6775,7 +6775,7 @@
   },
   {
    "file": "serialize-sharedarraybuffer-throws.https.html",
-   "ms": 190,
+   "ms": 140,
    "harness": "OK",
    "tests": [
     {
@@ -6786,7 +6786,7 @@
   },
   {
    "file": "sharedarraybuffer-key.https.html",
-   "ms": 211,
+   "ms": 209,
    "harness": "OK",
    "tests": [
     {
@@ -6808,7 +6808,7 @@
   },
   {
    "file": "string-list-ordering.any.js",
-   "ms": 206,
+   "ms": 190,
    "harness": "OK",
    "tests": [
     {
@@ -6819,7 +6819,7 @@
   },
   {
    "file": "structured-clone-transaction-state.any.js",
-   "ms": 205,
+   "ms": 200,
    "harness": "OK",
    "tests": [
     {
@@ -6925,7 +6925,7 @@
   },
   {
    "file": "structured-clone.any.js?101-last",
-   "ms": 247,
+   "ms": 249,
    "harness": "OK",
    "tests": [
     {
@@ -7032,7 +7032,7 @@
   },
   {
    "file": "structured-clone.any.js?21-40",
-   "ms": 228,
+   "ms": 197,
    "harness": "OK",
    "tests": [
     {
@@ -7119,7 +7119,7 @@
   },
   {
    "file": "structured-clone.any.js?41-60",
-   "ms": 245,
+   "ms": 237,
    "harness": "OK",
    "tests": [
     {
@@ -7206,7 +7206,7 @@
   },
   {
    "file": "structured-clone.any.js?61-80",
-   "ms": 178,
+   "ms": 197,
    "harness": "OK",
    "tests": [
     {
@@ -7293,7 +7293,7 @@
   },
   {
    "file": "structured-clone.any.js?81-100",
-   "ms": 177,
+   "ms": 215,
    "harness": "OK",
    "tests": [
     {
@@ -7380,7 +7380,7 @@
   },
   {
    "file": "transaction-abort-generator-revert.any.js",
-   "ms": 158,
+   "ms": 160,
    "harness": "OK",
    "tests": [
     {
@@ -7395,7 +7395,7 @@
   },
   {
    "file": "transaction-abort-index-metadata-revert.any.js",
-   "ms": 227,
+   "ms": 162,
    "harness": "OK",
    "tests": [
     {
@@ -7426,7 +7426,7 @@
   },
   {
    "file": "transaction-abort-multiple-metadata-revert.any.js",
-   "ms": 218,
+   "ms": 214,
    "harness": "OK",
    "tests": [
     {
@@ -7445,7 +7445,7 @@
   },
   {
    "file": "transaction-abort-object-store-metadata-revert.any.js",
-   "ms": 204,
+   "ms": 222,
    "harness": "OK",
    "tests": [
     {
@@ -7468,7 +7468,7 @@
   },
   {
    "file": "transaction-abort-request-error.any.js",
-   "ms": 199,
+   "ms": 196,
    "harness": "OK",
    "tests": [
     {
@@ -7479,7 +7479,7 @@
   },
   {
    "file": "transaction-create_in_versionchange.any.js",
-   "ms": 159,
+   "ms": 192,
    "harness": "OK",
    "tests": [
     {
@@ -7490,7 +7490,7 @@
   },
   {
    "file": "transaction-deactivation-timing.any.js",
-   "ms": 203,
+   "ms": 190,
    "harness": "OK",
    "tests": [
     {
@@ -7517,7 +7517,7 @@
   },
   {
    "file": "transaction-lifetime-empty.any.js",
-   "ms": 183,
+   "ms": 194,
    "harness": "OK",
    "tests": [
     {
@@ -7532,7 +7532,7 @@
   },
   {
    "file": "transaction-lifetime.any.js",
-   "ms": 193,
+   "ms": 187,
    "harness": "OK",
    "tests": [
     {
@@ -7547,7 +7547,7 @@
   },
   {
    "file": "transaction-relaxed-durability.any.js",
-   "ms": 177,
+   "ms": 210,
    "harness": "OK",
    "tests": [
     {
@@ -7578,7 +7578,7 @@
   },
   {
    "file": "transaction-requestqueue.any.js",
-   "ms": 200,
+   "ms": 147,
    "harness": "OK",
    "tests": [
     {
@@ -7589,7 +7589,7 @@
   },
   {
    "file": "transaction-scheduling-across-connections.any.js",
-   "ms": 199,
+   "ms": 170,
    "harness": "OK",
    "tests": [
     {
@@ -7600,7 +7600,7 @@
   },
   {
    "file": "transaction-scheduling-across-databases.any.js",
-   "ms": 195,
+   "ms": 151,
    "harness": "OK",
    "tests": [
     {
@@ -7611,7 +7611,7 @@
   },
   {
    "file": "transaction-scheduling-mixed-scopes.any.js",
-   "ms": 157,
+   "ms": 184,
    "harness": "OK",
    "tests": [
     {
@@ -7622,7 +7622,7 @@
   },
   {
    "file": "transaction-scheduling-ordering.any.js",
-   "ms": 174,
+   "ms": 192,
    "harness": "OK",
    "tests": [
     {
@@ -7633,7 +7633,7 @@
   },
   {
    "file": "transaction-scheduling-ro-waits-for-rw.any.js",
-   "ms": 197,
+   "ms": 192,
    "harness": "OK",
    "tests": [
     {
@@ -7644,7 +7644,7 @@
   },
   {
    "file": "transaction-scheduling-rw-scopes.any.js",
-   "ms": 198,
+   "ms": 200,
    "harness": "OK",
    "tests": [
     {
@@ -7655,7 +7655,7 @@
   },
   {
    "file": "transaction-scheduling-within-database.any.js",
-   "ms": 180,
+   "ms": 155,
    "harness": "OK",
    "tests": [
     {
@@ -7666,7 +7666,7 @@
   },
   {
    "file": "transaction_bubble-and-capture.any.js",
-   "ms": 132,
+   "ms": 193,
    "harness": "OK",
    "tests": [
     {
@@ -7677,7 +7677,7 @@
   },
   {
    "file": "upgrade-transaction-deactivation-timing.any.js",
-   "ms": 177,
+   "ms": 157,
    "harness": "OK",
    "tests": [
     {
@@ -7696,7 +7696,7 @@
   },
   {
    "file": "upgrade-transaction-lifecycle-backend-aborted.any.js",
-   "ms": 149,
+   "ms": 205,
    "harness": "OK",
    "tests": [
     {
@@ -7711,7 +7711,7 @@
   },
   {
    "file": "upgrade-transaction-lifecycle-committed.any.js",
-   "ms": 184,
+   "ms": 202,
    "harness": "OK",
    "tests": [
     {
@@ -7726,7 +7726,7 @@
   },
   {
    "file": "upgrade-transaction-lifecycle-user-aborted.any.js",
-   "ms": 183,
+   "ms": 205,
    "harness": "OK",
    "tests": [
     {
@@ -7749,7 +7749,7 @@
   },
   {
    "file": "value.any.js",
-   "ms": 141,
+   "ms": 196,
    "harness": "OK",
    "tests": [
     {
@@ -7792,7 +7792,7 @@
   },
   {
    "file": "value_recursive.any.js",
-   "ms": 165,
+   "ms": 138,
    "harness": "OK",
    "tests": [
     {
@@ -7811,7 +7811,7 @@
   },
   {
    "file": "writer-starvation.any.js",
-   "ms": 366,
+   "ms": 344,
    "harness": "OK",
    "tests": [
     {

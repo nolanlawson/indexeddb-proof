@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proving IndexedDB</title>
+<meta name="claude:search" content="A technical report on an experiment: modelling the W3C IndexedDB spec in Lean 4, proving theorems about it and comparing it with Chromium, Firefox and WebKit. It lists the browser and spec bugs found, how each was found and whether it was already known. A ruled table of rules against browsers leads the page. Also: formal verification, spec bug report, differential testing.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#14120f,#f1ede6);--soft:light-dark(#5c564d,#b3aa9d);--rule:light-dark(#14120f,#8d8477);--hair:light-dark(#d3cdc3,#3d3832);--red:light-dark(#c8371e,#ff7a5c);--wash:light-dark(#fbe6e1,#43231b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.band>*{max-width:1160px;margin-inline:auto}.white{background:var(--panel)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 18px;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.12;letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+h3{font-size:19px;line-height:1.3;margin:28px 0 6px}p{margin:0 0 14px;max-width:68ch}ul{margin:0 0 14px;padding-left:20px;max-width:68ch}li{margin-bottom:7px}
+a{color:inherit;text-decoration-color:var(--red);text-underline-offset:3px}a:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.soft{color:var(--soft)}small,.note{font-size:14px;color:var(--soft)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:start}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)!important}}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,56px)}
+.sheet{background:var(--panel);padding:clamp(14px,2vw,26px)}
+table{width:100%;border-collapse:collapse;font-size:15px}caption{text-align:left;font-weight:600;font-size:17px;padding-bottom:10px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--rule);padding:8px 10px 8px 0;vertical-align:bottom}td{border-bottom:1px solid var(--hair);padding:10px 10px 10px 0;vertical-align:top}
+td.bad{color:var(--red);font-weight:700}
+nav{position:sticky;top:0;background:var(--ink);color:var(--bg);z-index:2}nav div{display:flex;gap:22px;overflow-x:auto;padding:0 max(5vw,16px)}nav a{flex:none;text-decoration:none;padding:12px 0;font-size:15px}
+@media(max-width:900px){nav{position:static}}
+pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}.white .two pre,.sheet pre{background:var(--bg)}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;padding:0;list-style:none}.steps li{margin:0;border:1.5px solid var(--rule);padding:4px 9px;font-size:15px;font-variant-numeric:tabular-nums}.steps .x{background:var(--red);border-color:var(--red);color:light-dark(#fff,#171513);font-weight:700}
+.lab{font-size:14px;color:var(--soft);margin:0 0 5px}
+.bars{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.row{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px;align-items:center;font-size:15px;padding:3px 0}.track>span:last-child{padding-left:2px}.track{display:flex;align-items:center;gap:8px;border-left:1.5px solid var(--rule);height:20px}.bar{background:var(--red);height:14px;border-radius:0 4px 4px 0}
+.key{border-top:2px solid var(--rule);padding-top:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--hair)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--soft);font-weight:400}.stack td:first-child{padding-inline-start:0;font-weight:600}.stack td:first-child::before{content:none}}
+</style></head><body>
+
+<header class="band"><div class="hero">
+<div>
+<h1>Proving a browser spec teaches you a lot, mostly before you prove anything</h1>
+<p>We wrote the IndexedDB spec as a program in Lean 4, proved theorems about it, and compared it with three browsers. That turned up three serious browser bugs we could not find in any tracker, and several gaps in the spec.</p>
+<p><strong>The bugs came mainly from running the model against browsers.</strong> The proofs found one small spec gap and an old Chromium bug that is still there. Their main value was showing which spec fixes are needed, and that the corrected rules hold for every program in the model.</p>
+<p class="note">21 December 2026. Nothing has been filed: every report is a draft waiting for review. “Not found” below means not found in our searches.</p>
+</div>
+<div class="sheet"><table><caption>Does the browser follow the spec?</caption>
+<thead><tr><th>Rule</th><th>Chromium</th><th>Firefox</th><th>WebKit</th></tr></thead><tbody id="rules"></tbody></table>
+<p class="note" style="margin:12px 0 0">The first six rows gave the same result in 10 of 10 runs, the last in 3 of 3. Chromium 161, Firefox 162 and WebKit 27.2, as built by Playwright for Linux. The WebKit build is not Safari itself.</p></div>
+</div></header>
+
+<nav aria-label="Sections"><div><a href="#file">What to file</a><a href="#bugs">The three bugs</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
+
+<section class="band white" id="file"><h2>What to file, and what is already known</h2>
+<p>We searched the w3c, Mozilla, WebKit and Chromium trackers for these. Four of the 13 rows are already reported at least in part.</p>
+<table class="stack"><thead><tr><th>Finding</th><th>Where</th><th>Already known?</th><th>Suggested step</th></tr></thead><tbody id="todo"></tbody></table></section>
+
+<section class="band" id="bugs"><h2>Three browser bugs worth filing now</h2>
+<div class="two"><div>
+<h3>Firefox saves a transaction that should have failed</h3>
+<pre>store.put(a);
+store.add(duplicate);  // fails
+store.put(b);
+tx.commit();</pre>
+<p>Firefox fires <code>complete</code> and keeps both puts. The spec says the transaction “will abort if a pending request fails”, and the other browsers do abort. A transaction is meant to be all or nothing, so this one matters most.</p>
+<p>From its source, Firefox checks only whether the <em>last</em> request before <code>commit()</code> failed. The existing WPT test puts the failing request last, so it passes.</p>
+</div><div>
+<h3>Firefox’s <code>advance(n)</code> counts duplicates</h3>
+<p>A <code>nextunique</code> cursor should visit each index key once. Index records, as key/primary key: 1/1, 2/2, 2/3, 3/4. Starting at 1/1, <code>advance(2)</code> should land on the third key.</p>
+<p class="lab">Expected</p><ol class="steps"><li>1/1</li><li>3/4</li></ol>
+<p class="lab">Firefox</p><ol class="steps"><li>1/1</li><li class="x">2/3</li></ol>
+<p>It steps over rows without checking whether the key changed. <code>prevunique</code> has the same bug.</p>
+</div></div>
+<h3>WebKit’s index cursors go back to records they already returned</h3>
+<p>Walk an index and call <code>cursor.update()</code> once, at the first record, without changing any key. From then on, an old record comes back between all the later ones. A <code>put()</code> or <code>delete()</code> during the walk can do the same. Code that adds up values or moves records would process them more than once.</p>
+<div class="two"><div><p class="lab">Expected, as in Chromium and Firefox</p><ol class="steps"><li>1/1</li><li>1/2</li><li>2/3</li><li>3/4</li><li>4/5</li></ol></div>
+<div><p class="lab">WebKit</p><ol class="steps"><li>1/1</li><li>1/2</li><li>2/3</li><li class="x">1/2</li><li>3/4</li><li class="x">1/2</li><li>4/5</li><li class="x">1/2</li></ol></div></div>
+<p>From its source, WebKit runs a small query for “the rest of this key” before its main query, and keeps running it after it has finished. SQLite then starts that query again from the beginning.</p>
+<p class="note">We read these causes in each engine’s main branch, but did not build a patched browser to confirm them.</p>
+</section>
+
+<section class="band white" id="commit"><h2><code>commit()</code> really is the trouble spot for transactions, but not the only one</h2>
+<div class="two"><div>
+<p>We generated 2,000 random programs for each feature and compared every browser with the outcomes that the corrected model allows. Without <code>commit()</code> or <code>abort()</code>, no browser differed.</p>
+<p>There is a plausible reason. Automatic commits happen when nothing is left to do. <code>commit()</code> can come while requests are still running, failing or calling handlers, and both the spec and the browsers added it to rules written for the simpler case.</p>
+<p>The two cursor bugs have nothing to do with it. In 16,000 random programs about keys, indexes and cursors (about 253,000 operations), Chromium never differed from the model. Every Firefox and WebKit difference was in a cursor step.</p>
+</div><div>
+<p style="font-weight:600;margin-bottom:10px">Programs that differ from the model, out of 2,000</p>
+<div class="bars" id="bars"></div>
+<p class="note" style="margin-top:12px">Leaves out programs that differ only in the order of events from two separate transactions: 7, 44 and 65 with <code>abort()</code>, and at most one per browser elsewhere.</p>
+</div></div></section>
+
+<section class="band" id="proof"><h2>What proof added, compared with a model in C, Rust or JavaScript</h2>
+<p>A model in any language would have found the three big bugs. What found them was a runnable spec that lists <em>every</em> allowed outcome, and a lot of random programs. Lean was a pleasant way to write it, not a necessary one.</p>
+<div class="two"><div class="key"><h3 style="margin-top:0">What only proof gave us</h3><ul>
+<li><strong>Claims about every program</strong> in the model, not just the ones we tried.</li>
+<li><strong>Which fixes are needed.</strong> For each rule we proved exactly which of our four changes to the spec it depends on. One of them, the fix for <a href="https://github.com/w3c/IndexedDB/issues/489">#489</a>, is needed by four of six rules.</li>
+<li><strong>A finding testing could not see.</strong> Stating “<code>advance(n)</code> equals n times <code>continue()</code>” made us look at finished cursors, which our random tests throw away.</li></ul></div>
+<div class="key"><h3 style="margin-top:0">What it cost, and what it can’t do</h3><ul>
+<li>About 3,500 lines of proof for about 620 lines of model.</li>
+<li>A proof is about the model. If the model misreads the spec, the proof is still “correct”. Comparing with browsers and WPT is what checks the reading.</li>
+<li>Our first two fixes for the commit bug looked right in a small model and were wrong. WPT and a more detailed model showed that, not proof.</li></ul></div></div>
+<h3>What led to each finding</h3>
+<table class="stack"><thead><tr><th>Method</th><th>What it found</th></tr></thead><tbody id="how"></tbody></table>
+<h3 style="margin-top:36px">The transaction rules we proved</h3>
+<p>All six hold for the corrected spec. Five of them fail for the spec as written, each with a proved counterexample.</p>
+<table class="stack"><thead><tr><th>Rule</th><th>Spec as written</th><th>Change it needs</th></tr></thead><tbody id="thms"></tbody></table>
+<p style="margin-top:20px">For data, we proved that keys have one consistent order, that indexes always match their stores, that a failed operation changes nothing, and that a cursor never goes backwards or repeats a record, whatever changes around it. WebKit breaks that last rule.</p>
+<p><strong>Is this noteworthy?</strong> The method isn’t new: <a href="https://webassembly.org/news/2025-03-27-spectec/">WebAssembly</a> and <a href="https://cacm.acm.org/research/javascript-language-design-and-implementation-in-tandem/">JavaScript</a> have done it at larger scale. We found no earlier full model of IndexedDB. The closest is a TLA+ model by a Servo developer (<a href="https://github.com/w3c/IndexedDB/issues/484">#484</a>), about how requests are counted. The pattern matches <a href="https://arxiv.org/pdf/2407.01688">Amazon’s Cedar</a>, where proof found 4 bugs and testing against the model found 21.</p>
+</section>
+
+<section class="band white" id="spec"><h2>Where the spec itself goes wrong</h2>
+<p>Implementers mostly do the sensible thing already, so these are problems in the text. They matter to anyone who follows it step by step, as Ladybird’s developers did when they found #489.</p>
+<div class="two"><div>
+<h3>An error in a success handler doesn’t stop the steps</h3><p>When an <code>onerror</code> handler throws, the spec aborts the transaction and stops. For <code>onsuccess</code>, the words “and terminate these steps” are missing. Read literally, one transaction fires both <code>abort</code> and <code>complete</code>.</p>
+<h3>A failure just before <code>commit()</code> can be missed</h3><p>If a request has failed but its error event hasn’t fired yet, <code>commit()</code> doesn’t see the failure. The same program may then abort or complete, depending on timing.</p>
+<h3>The next <code>open()</code> doesn’t wait for the upgrade</h3><p>A request is marked as processed before <code>upgradeneeded</code> fires, so the next request in the queue may go ahead. Read literally, one WPT file hangs.</p>
+</div><div>
+<h3>The key <code>[x, x]</code> is rejected</h3><p>The check for circular arrays remembers every array it has seen, so using the same array twice counts as a cycle. All three browsers accept such keys.</p>
+<h3>#489 reaches further than reported</h3><p>The known bug lets a transaction leave its committing state. Read literally, <code>complete</code> can also fire twice, and an aborted transaction can fire <code>abort</code> twice or run alongside a later one. No browser accepts the second <code>abort()</code>.</p>
+<h3>Smaller gaps</h3><p>A finished store cursor keeps an old <code>primaryKey</code>. A cancelled creation leaves a version 0 database. A getter that aborts during <code>put()</code> revives the transaction. It is also unclear when a blocked transaction with no requests may commit, and browsers disagree.</p>
+</div></div></section>
+
+<section class="band" id="wpt"><h2>An IndexedDB that runs on the model passes 1,543 of 1,560 WPT subtests</h2>
+<p>We connected the Lean model to Node. Lean decides scheduling, results and errors. Node handles JavaScript itself: events, microtasks, cloning and conversion of keys. It then ran 213 WPT files unmodified.</p>
+<div class="two"><div class="key"><h3 style="margin-top:0">The 17 failures</h3><ul><li>14 need something Node lacks or does differently, such as <code>DOMMatrix</code>.</li><li>3 are a known conflict between the spec and WPT over <code>SharedArrayBuffer</code> keys (<a href="https://github.com/w3c/IndexedDB/issues/506">#506</a>). We followed the spec.</li><li>20 more files were left out because they need iframes, workers or several origins.</li></ul></div>
+<div class="key"><h3 style="margin-top:0">Not a product</h3><ul><li>It is slow: about 0.2 ms for a <code>get()</code> and 7 ms for an index cursor step, against 0.02 and 0.03 ms in fakeIndexedDB.</li><li>fakeIndexedDB passes 1,039 on this stricter setup. 338 of its 518 failures share one cause: its errors aren’t real <code>DOMException</code>s. That score can’t be compared with its published one.</li></ul></div></div></section>
+
+<section class="band white" id="trust"><h2>How we know, and where we could be wrong</h2>
+<div class="two"><div>
+<h3>What supports the results</h3><ul>
+<li>The three main bugs reproduce in plain JavaScript without Lean, in both private and on-disk profiles.</li>
+<li>Draft WPT tests for them run on the real test harness and fail only where expected.</li>
+<li>Lean checks every proof. None is skipped, and none adds an assumption of its own. One small theorem, about key generators, states two unproved facts about floating-point numbers.</li></ul>
+<h3>What we searched</h3><ul>
+<li><strong>w3c/IndexedDB:</strong> the full text of all 501 issues and pull requests, and their comments.</li>
+<li><strong>Mozilla:</strong> all 3,267 IndexedDB bug titles, plus searches in comments.</li>
+<li><strong>WebKit:</strong> IndexedDB titles since 2013, plus searches in comments.</li>
+<li><strong>Chromium:</strong> the tracker’s own search.</li></ul>
+</div><div>
+<h3>Limits</h3><ul>
+<li>Security bugs are hidden, and a report in other words could have been missed. Chromium’s search is the weakest.</li>
+<li>The proofs cover transactions and data. Opening and upgrading databases is modelled and tested with WPT, but not proved. Disk errors and storage limits aren’t modelled.</li>
+<li>We proved that a transaction can’t get stuck, not that every one ends in a set time.</li>
+<li>JavaScript’s own behaviour is outside the model.</li></ul>
+<h3>Check it yourself</h3><p>Everything is in the repository. <code>README.md</code> has the setup.</p>
+<pre>cd lean &amp;&amp; lake build        # every proof
+cd upstream &amp;&amp; node repros.mjs  # the browser bugs
+cd node &amp;&amp; node wpt/run.mjs     # WPT</pre>
+</div></div>
+<h3>What we would do next time</h3>
+<p>Write the runnable model first and compare it with browsers right away, since that is where most of the bugs are. Prove only the few rules that people rely on, such as “all or nothing” and “a cursor never goes backwards”, and do it before proposing changes to the spec.</p>
+</section>
+
+<script>{
+const $=(id,h)=>document.getElementById(id).innerHTML=h, c=s=>s.replace(/`([^`]+)`/g,'<code>$1</code>');
+const y='Yes',n='No';
+$('rules',[
+['If a request fails, `commit()` saves nothing',y,n,y],
+['An index cursor never goes back',y,y,n],
+['`advance(n)` skips duplicates on unique cursors',y,n,y],
+['`commit()` in `onerror` completes',y,y,n],
+['After a failed `commit()`, `tx.error` says why','Mostly',n,n],
+['`tx.error` stays null after `abort()`',n,y,y],
+['A finished cursor has no `key`',n,y,y],
+].map(r=>'<tr>'+r.map((x,i)=>i&&x!==y?`<td class="bad">${x}</td>`:`<td>${c(x)}</td>`).join('')+'</tr>').join(''));
+const moz=i=>`<a href="https://bugzilla.mozilla.org/show_bug.cgi?id=${i}">${i}</a>`,cr=i=>`<a href="https://issues.chromium.org/issues/${i}">${i}</a>`,w=i=>`<a href="https://github.com/w3c/IndexedDB/issues/${i}">#${i}</a>`;
+$('todo',[
+['Failed transaction is saved after `commit()`','Firefox','Not found','File, with test'],
+['Index cursor returns old records again','WebKit','Not found','File, with test'],
+['`advance(n)` counts duplicates','Firefox','Not found','File, with test'],
+['Missing “terminate these steps” for success events','Spec','Not found','File'],
+['A failure just before `commit()` is missed','Spec','Not found','File, with the Firefox bug'],
+['Next `open()` may run during an upgrade','Spec','Not found','File'],
+['The key `[x, x]` is rejected','Spec','Not found','File'],
+['`commit()` in `onerror` aborts','WebKit','Not found','Ask first: it is deliberate in the source'],
+['`tx.error` set after `abort()`','Chromium','Not found','File, low priority'],
+['Wrong `tx.error` after a failed `commit()`','All three','Partly: '+moz(1707986)+' for full storage','Comment there; WebKit has no report'],
+['Finished cursor keeps its `key`','Chromium','Yes: '+cr(40660722)+', marked fixed in 2012','Report that it still happens'],
+['More effects of the cleanup bug','Spec','Yes: '+w(489),'Comment'],
+['Version 0 after a cancelled creation','Spec','Partly: '+w(491),'Comment'],
+].map(r=>'<tr>'+r.map(x=>`<td>${c(x)}</td>`).join('')+'</tr>').join(''));
+$('how',[
+['Random programs, model against browsers','All three main bugs, both `tx.error` bugs, and WebKit’s `commit()` in `onerror`'],
+['Trying every order of events in the model','The missing “terminate these steps”, and the failure that `commit()` misses'],
+['Writing the spec out as code','The key `[x, x]`, version 0, and the getter that aborts'],
+['Running WPT on the model','The next `open()` not waiting for the upgrade'],
+['Proof','Finished cursors (spec and Chromium), and the further effects of #489'],
+].map(r=>`<tr><td>${r[0]}</td><td>${c(r[1])}</td></tr>`).join(''));
+$('thms',[
+['A transaction ends only once','Fails','Two: #489, and stopping after a throwing success handler'],
+['After `commit()`, a transaction never opens for new requests again','Fails','#489'],
+['Overlapping transactions never run together','Fails','#489'],
+['No transaction gets stuck','Fails','#489, and the rule that idle transactions commit, which the spec gives only in prose'],
+['A request that fails during `commit()` prevents `complete`','Fails','`commit()` must notice failures whose event hasn’t fired'],
+['Aborting restores the data','Holds','None. The model restores a saved copy, so this says little about engines'],
+].map(r=>`<tr><td>${c(r[0])}</td><td class="${r[1]==='Fails'?'bad':''}">${r[1]}</td><td>${c(r[2])}</td></tr>`).join(''));
+$('bars',[['Basic operations',[0,0,0]],['Handlers that throw',[0,0,0]],['With `abort()`',[35,17,0]],['With `commit()`',[72,149,203]]].map(([t,v])=>`<div><p class="lab">${c(t)}</p>${v.map((x,i)=>{const b=['Chromium','Firefox','WebKit'][i];return `<div class="row" title="${b}: ${x} of 2,000"><span>${b}</span><span class="track">${x?`<span class="bar" style="width:${x/203*84}%"></span>`:''}<span${x?'':' style="padding-left:8px"'}>${x}</span></span></div>`}).join('')}</div>`).join(''));
+for(const t of document.querySelectorAll('.stack'))for(const r of t.tBodies[0].rows)[...r.cells].forEach((d,i)=>d.dataset.l=t.rows[0].cells[i].textContent);
+}</script></body></html>
