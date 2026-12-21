@@ -922,4 +922,52 @@ theorem abort_case {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (hmode : o.u
         · simp [hw] at hrw
         · exact hc n hn)
 
+/-! ## The invariant holds everywhere -/
+
+theorem step_view {p o w w'} (h : Inv p o w) (g : Good p o w w') (t x') (hx' : w'.tx t = some x') :
+    (∃ x, w.tx t = some x ∧ Act p o (canStart p w x = true) (dispatching w' x.id) w.stores w'.stores x (w.tasksOf t)
+        (w.endingsOf t) x' (w'.tasksOf t) (w'.endingsOf t)) ∨
+      (x' = { id := t } ∧ w'.tasksOf t = [] ∧ w'.endingsOf t = []) := by
+  cases hx : w.tx t with
+  | some x =>
+    obtain ⟨y, hy, -, a⟩ := g.act t x hx
+    cases hy.symm.trans hx'
+    exact .inl ⟨x, rfl, a⟩
+  | none =>
+    obtain ⟨h1, h2, h3⟩ := g.absent t hx
+    obtain ⟨h4, h5⟩ := h.absent t hx
+    rcases h3 with h3 | ⟨h3, -⟩ <;> rw [h3] at hx'
+    · cases hx'
+    · cases hx'; exact .inr ⟨rfl, h1.trans h4, h2.trans h5⟩
+
+theorem DInv.step {Ok} (L : Laws Ok) {p o S0 w w'} (hS : p.Scoped) (h0 : ∀ n, Ok n (getStore S0 n))
+    (hmode : o.undoLog = true ∨ o.cleanupOnlyActive = true) (h : DInv p o S0 w) (hw : w' ∈ next p o w) :
+    DInv p o S0 w' := by
+  have g := good_next h.j.inv hw
+  have d : Data3 p o S0 w' := by
+    cases step_kind h.j.inv hw with
+    | calm hs _ hold hnew => exact calm_case h g hs hold hnew
+    | place r d x _ _ hx _ hs _ hv => exact place_case h g hx hs hv
+    | execute x q d hx hst hfin hq hres _ hd he => exact execute_case L hS h0 h g hx hst hfin hq hres hd he
+    | abort x x' hx hs hx' hran hdead _ _ _ hS' _ hother => exact abort_case L hS hmode h g hx hs hx' hran hdead hS' hother
+  refine ⟨h.j.step hw, fun t x' hx' => ?_, fun t x' hx' => ?_, excl_step h.j hw h.excl, d.1, d.2.1, d.2.2⟩
+  · rcases step_view h.j.inv g t x' hx' with ⟨x, hx, a⟩ | ⟨rfl, -, -⟩
+    · exact (h.extra t x hx).act (h.j.inv.tx t x hx) a
+    · exact Extra.new p o t
+  · rcases step_view h.j.inv g t x' hx' with ⟨x, hx, a⟩ | ⟨rfl, -, -⟩
+    · exact (h.full t x hx).act (h.j.inv.tx t x hx) a
+    · intro hs; simp at hs
+
+theorem Reachable.dinv {Ok} (L : Laws Ok) {p o S0 w} (hS : p.Scoped) (h0 : ∀ n, Ok n (getStore S0 n))
+    (hmode : o.undoLog = true ∨ o.cleanupOnlyActive = true) (h : Reachable p o S0 w) : DInv p o S0 w := by
+  induction h with
+  | init =>
+    have e : ∀ t, (Tx.init p S0).tx t = none := fun t => by simp [Tx.init, World.tx]
+    refine ⟨Reachable.init.jinv, fun t x hx => ?_, fun t x hx => ?_, fun t u x y _ hx => ?_, ?_, ?_, fun t x a n hx => ?_⟩
+    all_goals first | simp [e] at hx | skip
+    · simp [World.ran, World.ids, Tx.init, replay]; exact Same.rfl
+    · simp [World.ran, World.ids, Tx.init, replay]
+  | step _ hw ih => exact ih.step L hS h0 hmode hw
+
+#print axioms Reachable.dinv
 end Idb.Tx
