@@ -233,6 +233,77 @@ theorem restore_congr {b S S' n} (h : getStore S n = getStore S' n) (h' : hasSto
     exact ih (S := setStore S _ _) (S' := setStore S' _ _) (set_congr h h' fun _ => rfl)
       (by rw [hasStore_setStore, hasStore_setStore]; exact h')
 
+/-! ## One store at a time -/
+
+/-- What a replay gives for a store only depends on that store. -/
+theorem replay_congr_at {p : Prog} {S S' : Stores} {n} (h : getStore S n = getStore S' n) (h' : hasStore S n ↔ hasStore S' n)
+    (rs) : getStore (replay p S rs).1 n = getStore (replay p S' rs).1 n := by
+  induction rs generalizing S S' with
+  | nil => exact h
+  | cons r rs ih =>
+    simp only [replay]; split
+    · exact ih h h'
+    · rename_i d _
+      exact ih (set_congr h h' fun e => by subst e; rw [h]) (by rw [hasStore_setStore, hasStore_setStore]; exact h')
+
+/-- Leaving out requests that do not change store `n`. -/
+theorem replay_remove_at {Ok} (L : Laws Ok) {p : Prog} {S : Stores} {A X B n}
+    (h : ∀ r ∈ X, ∀ d, p.reqs[r]? = some d → d.store = n → Backend.isRead d.op = true) :
+    getStore (replay p S (A ++ X ++ B)).1 n = getStore (replay p S (A ++ B)).1 n := by
+  rw [replay_append, replay_append, replay_append]
+  exact replay_congr_at (replay_reads L h) (replay_hasStore) B
+
+/-- The results of requests only depend on the stores they use. -/
+theorem replay_res_congr {p : Prog} {S S' : Stores} {rs}
+    (h : ∀ r ∈ rs, ∀ d, p.reqs[r]? = some d → getStore S d.store = getStore S' d.store ∧ (hasStore S d.store ↔ hasStore S' d.store)) :
+    (replay p S rs).2 = (replay p S' rs).2 := by
+  induction rs generalizing S S' with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [replay]; split
+    · exact ih fun r' hr' => h r' (.tail _ hr')
+    · rename_i d hd
+      obtain ⟨h1, h2⟩ := h r (.head _) d hd
+      rw [h1]
+      rw [ih (S := setStore S d.store _) (S' := setStore S' d.store _) fun r' hr' d' hd' =>
+        ⟨set_congr (h r' (.tail _ hr') d' hd').1 (h r' (.tail _ hr') d' hd').2 fun _ => rfl,
+         by rw [hasStore_setStore, hasStore_setStore]; exact (h r' (.tail _ hr') d' hd').2⟩]
+
+/-- Leaving out requests whose stores later requests only read, if at all. -/
+theorem replay_remove_res {Ok} (L : Laws Ok) {p : Prog} {S : Stores} {A X B}
+    (h : ∀ r ∈ B, ∀ d, p.reqs[r]? = some d → ∀ r' ∈ X, ∀ d', p.reqs[r']? = some d' → d'.store = d.store → Backend.isRead d'.op = true) :
+    (replay p S (A ++ X ++ B)).2 = (replay p S A).2 ++ (replay p (replay p S A).1 X).2 ++ (replay p (replay p S A).1 B).2 := by
+  rw [replay_append, replay_append]
+  simp only
+  rw [replay_res_congr (S := (replay p (replay p S A).1 X).1) (S' := (replay p S A).1)]
+  exact fun r hr d hd => ⟨replay_reads L fun r' hr' d' hd' e => h r hr d hd r' hr' d' hd' e, replay_hasStore⟩
+
+theorem restore_other {b : List (Nat × Store)} {S n} (h : ∀ c ∈ b, c.1 ≠ n) : getStore (restore b S) n = getStore S n := by
+  unfold restore
+  induction b generalizing S with
+  | nil => rfl
+  | cons c b ih => exact (ih (S := setStore S _ _) fun c hc => h c (.tail _ hc)).trans (set_other (h c (.head _)))
+
+/-- Putting back a copy of a store does not depend on what is there now. -/
+theorem restore_mem {b : List (Nat × Store)} {S S' n} (hn : n ∈ b.map (·.1)) (h' : hasStore S n ↔ hasStore S' n) :
+    getStore (restore b S) n = getStore (restore b S') n := by
+  unfold restore
+  induction b generalizing S S' with
+  | nil => cases hn
+  | cons c b ih =>
+    simp only [List.foldl_cons]
+    by_cases hb : n ∈ b.map (·.1)
+    · exact ih hb (by rw [hasStore_setStore, hasStore_setStore]; exact h')
+    · have hc : c.1 = n := by simp [hb] at hn; exact hn.symm
+      have e := fun T => restore_other (b := b) (S := T) (n := n) fun c hc' e => hb (e ▸ List.mem_map_of_mem hc')
+      unfold restore at e
+      rw [e, e]
+      rw [← hc]
+      by_cases hs : hasStore S c.1
+      · rw [set_same hs, set_same (h'.1 (hc ▸ hs) |> fun x => hc ▸ x)]
+      · have hs' : ¬ hasStore S' c.1 := fun x => hs (hc ▸ h'.2 (hc ▸ x))
+        rw [set_absent hs, set_absent hs', getStore_absent hs, getStore_absent hs']
+
 end
 #print axioms replay_insert
 #print axioms undo_step

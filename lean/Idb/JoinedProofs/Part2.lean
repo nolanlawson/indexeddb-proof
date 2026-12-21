@@ -173,4 +173,91 @@ theorem excl_step {p o w w'} (hj : JInv p o w) (hw : w' ∈ next p o w) (h : Exc
       · exact .inr hc
 
 #print axioms excl_step
+
+/-! ## Helpers about replays, copies and segments -/
+
+theorem replay_length {p : Prog} {S : Stores} {rs} (h : ∀ r ∈ rs, (p.reqs[r]?).isSome) :
+    (replay p S rs).2.length = rs.length := by
+  induction rs generalizing S with
+  | nil => rfl
+  | cons r rs ih =>
+    simp only [replay]; split
+    · rename_i hr; have := h r (.head _); simp [hr] at this
+    · simp [ih fun r hr => h r (.tail _ hr)]
+
+theorem restore_copy {S T : Stores} (l : List Nat) (h : Same T S) :
+    Same (restore (l.map fun k => (k, getStore S k)) T) S := by
+  unfold restore
+  induction l generalizing T with
+  | nil => exact h
+  | cons k l ih =>
+    simp only [List.map_cons, List.foldl_cons]
+    exact ih ((h.set k _).trans same_set_self)
+
+/-- The requests performed by transaction `t`, with their results. -/
+def seg (w : World) (t : Nat) : List (Nat × Res) := match w.tx t with | some x => x.ran | none => []
+
+def World.ran (w : World) : List (Nat × Res) := w.ids.flatMap (seg w)
+def World.ranBut (w : World) (u : Nat) : List (Nat × Res) := w.ids.flatMap fun t => if t = u then [] else seg w t
+
+omit [Backend] in
+theorem flatMap_congr' {α} {I : List Nat} {f g : Nat → List α} (h : ∀ t ∈ I, f t = g t) : I.flatMap f = I.flatMap g := by
+  induction I with
+  | nil => rfl
+  | cons t I ih => simp [h t (.head _), ih fun t' ht' => h t' (.tail _ ht')]
+
+omit [Backend] in
+theorem flatMap_split {α} {I1 I2 : List Nat} {u : Nat} (hn : (I1 ++ u :: I2).Nodup) (f g : Nat → List α)
+    (h : ∀ t, t ≠ u → f t = g t) : (I1 ++ u :: I2).flatMap f = I1.flatMap g ++ f u ++ I2.flatMap g := by
+  have h1 : u ∉ I1 := fun hu => (List.nodup_append.1 hn).2.2 u hu u (.head _) rfl
+  have h2 : u ∉ I2 := (List.nodup_cons.1 (List.nodup_append.1 hn).2.1).1
+  have e1 : I1.flatMap f = I1.flatMap g := flatMap_congr' fun t ht => h t fun e => h1 (e ▸ ht)
+  have e2 : I2.flatMap f = I2.flatMap g := flatMap_congr' fun t ht => h t fun e => h2 (e ▸ ht)
+  simp [List.flatMap_append, e1, e2]
+
+omit [Backend] in
+theorem flatMap_ext_nil {α} {I l : List Nat} (f g : Nat → List α) (h : ∀ t ∈ I, f t = g t) (h' : ∀ t ∈ l, f t = []) :
+    (I ++ l).flatMap f = I.flatMap g := by
+  rw [List.flatMap_append, flatMap_congr' h]
+  have : l.flatMap f = [] := by simp only [List.flatMap_eq_nil_iff]; exact h'
+  rw [this, List.append_nil]
+
+theorem ids_split {w : World} {u} (h : u ∈ w.ids) : ∃ I1 I2, w.ids = I1 ++ u :: I2 := List.append_of_mem h
+
+/-- A complete event, once queued, stays queued or logged. -/
+theorem Act.complete_mono {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L')
+    (h : Task.complete x.id ∈ T ∨ Ev.complete x.id ∈ L) : Task.complete x'.id ∈ T' ∨ Ev.complete x'.id ∈ L' := by
+  rw [a.id_eq]
+  cases a with
+  | abort | landAbort | abortCommit => simpa [complete_abortTasks] using h
+  | complete => right; exact .head _
+  | queueStart | execute | landComplete => simpa using h
+  | start | deliver | abortEvent => simpa using h
+  | _ => exact h
+
+/-- A transaction that has started, writes, and has not ended has its copy. -/
+def Full (p : Prog) (x : Tx) (T : List Task) (L : List Ev) : Prop :=
+  x.started = true → x.dead = false → Task.complete x.id ∉ T → Ev.complete x.id ∉ L →
+    ∀ td, p.txs[x.id]? = some td → td.rw = true → x.before.map (·.1) = td.scope
+
+theorem Full.act {p o C E S S' x T L x' T' L'} (h : Full p x T L) (k : TxOk p o x T L) (a : Act p o C E S S' x T L x' T' L') :
+    Full p x' T' L' := by
+  unfold Full at *; rw [a.id_eq]
+  intro hs hd hT hL td htd hrw
+  cases a with
+  | start b _ _ a3 _ _ => rw [a3 td htd hrw, List.map_map]; simp [Function.comp_def]
+  | abort | landAbort | abortCommit => simp [Tx.aborted, Tx.committed] at hd
+  | landComplete => simp at hT
+  | complete => simp at hL
+  | queueStart => exact h hs hd (fun c => hT (by simp [c])) hL td htd hrw
+  | deliver => exact h hs hd (fun c => hT (by simpa using c)) hL td htd hrw
+  | abortEvent => exact h hs hd (fun c => hT (by simpa using c)) (fun c => hL (by simp [c])) td htd hrw
+  | execute => exact h hs hd (fun c => hT (by simp [c])) hL td htd hrw
+  | cleanup =>
+    simp only [Tx.cleaned] at hs hd ⊢; split at hs <;> split at hd <;> simp_all
+    all_goals first | exact h hs hd hT hL td htd hrw | simp_all
+  | _ => first
+    | exact h hs hd hT hL td htd hrw
+    | (simp only [Tx.committed, Tx.delivered, Tx.executed] at hs hd ⊢; exact h hs hd hT hL td htd hrw)
+
 end Idb.Tx
