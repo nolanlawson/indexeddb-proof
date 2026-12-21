@@ -44,6 +44,11 @@ Expected ConstraintError. Firefox AbortError, WebKit null. Chromium is right, ex
 ### B6. Chromium: `transaction.error` is set after an explicit `abort()` in `onerror` — minor
 Expected null ("abort()" sets no error). Known? No match.
 
+### B7. Chromium: a cursor that has run past the end keeps its `key` and `primaryKey` — comment, or file again
+Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finished-cursor.mjs`.
+- Found by: proof work. Checking the model against the text for the theorem "`advance(n)` equals n times `continue()`" led to S6, and running that in browsers led here. The random tests drop a cursor once it is finished, so they could not see it.
+- Known? **Yes, as an old bug marked fixed**: Chromium 40660722 (2011, fixed 2012), "Attributes for a cursor 'run past the end' should be undefined". Today's build does it again, or still. No open bug found.
+
 ## Spec problems
 
 ### S1. Aborting inside "fire an error event" can be undone — KNOWN, w3c/IndexedDB#489
@@ -61,11 +66,14 @@ The commit steps abort at once, and "abort a transaction" gives AbortError to ev
 ### S5. When may a transaction without requests start committing? — mention in #489
 A transaction with no requests that is blocked by another one: in Chromium and Firefox `abort()` throws InvalidStateError because it is already committing; WebKit lets it abort. The text allows both. Shown by `node empty.mjs` (20 of 20 runs each). Related remarks are in the comments on #489.
 
+### S6. A finished object store cursor keeps its `primaryKey` — minor
+"Iterate a cursor" sets `key` to undefined at the end, but resets the object store position only "if source is an index". `primaryKey` of an object store cursor returns `position`, so it keeps an old value. Which one depends on how the end was reached, since `position` is only stored after the loop: from 1 in records 1, 2, 3 it is 1 after `advance(3)` and 3 after three `continue()`. Firefox and WebKit return undefined. Proved as `text_advance_differs`. Known? No match; #340 (when cursor properties change) is related.
+
 ## What was searched
 - **w3c/IndexedDB**: the full text of all 501 issues and pull requests and 1,600 comments, downloaded and searched locally.
-- **Mozilla**: titles of all 3,267 bugs in Core::Storage: IndexedDB. Comments for: `mLastRequestBeforeCommit`; explicit commit error; explicit commit ConstraintError; IDBTransaction commit abort preventDefault; transaction.error AbortError commit; commit() partial write; commit() duplicate add complete; nextunique advance; prevunique advance; unique cursor advance; IDBCursor.advance.
+- **Mozilla**: titles of all 3,267 bugs in Core::Storage: IndexedDB. Comments for: `mLastRequestBeforeCommit`; explicit commit error; explicit commit ConstraintError; IDBTransaction commit abort preventDefault; transaction.error AbortError commit; commit() partial write; commit() duplicate add complete; nextunique advance; prevunique advance; unique cursor advance; IDBCursor.advance; cursor key undefined after end; cursor primaryKey undefined; cursor exhausted key.
 - **WebKit**: titles of IndexedDB bugs 2013-2026. Comments for: SQLiteIDBCursor preIndexStatement; `m_preIndexStatement`; IDBCursor update index backwards; cursor nextunique put during iteration; IDBCursor infinite loop; commit() onerror preventDefault; IDBTransaction commit error null; `willAbortTransactionAfterDispatchingEvent`; cursor.update duplicate records index; cursor visits record twice; transaction.error null abort ConstraintError.
-- **Chromium** (through the site's own search, in a browser): indexeddb with commit UnknownError; transaction.error; num_errors_handled; preventDefault commit; transaction error null after abort(); and IDBTransaction.commit; IDBTransaction error abort.
+- **Chromium** (through the site's own search, in a browser): indexeddb with commit UnknownError; transaction.error; num_errors_handled; preventDefault commit; transaction error null after abort(); and IDBTransaction.commit; IDBTransaction error abort; IDBCursor key undefined; IDBCursor primaryKey after end; indexeddb cursor key last value null result.
 - **Web search** for B1-B4, including Dexie's issues.
 
 Limits: security bugs are hidden in every tracker, Chromium's search is not exhaustive, and a report in other words could have been missed.
