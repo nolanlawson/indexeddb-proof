@@ -150,7 +150,7 @@ theorem step_stores {p o w w'} (hu : o.undoLog = false) (hi : Inv p o w) (hw : w
     | queueStart => exact .inl rfl
     | prose => exact .inl commit
     | execute he =>
-      obtain ⟨h1, h2, q, hq1, hq2, d, hd, ⟨hs, e, rfl⟩ | rfl⟩ := execute_cases he
+      obtain ⟨h1, h2, q, hq1, hq2, -, d, hd, ⟨hs, e, rfl⟩ | rfl⟩ := execute_cases he
       · exact abort _ _ _ rfl rfl
       · refine .inr ⟨x.id, x, ht, h2, ?_, .inr ⟨h1, q, hq1, d, _, hd, rfl⟩⟩
         have : (executedWorld w x q.id d).tx x.id = some (x.executed q.id _ _) :=

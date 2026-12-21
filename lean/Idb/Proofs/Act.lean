@@ -37,6 +37,7 @@ to `x'`, `T'` and `L'`, while the stores go from `S` to `S'`. The stores are onl
 inductive Act (p : Prog) (o : Opts) (C : Prop) (S S' : Stores) (x : Tx) : List Task → List Ev → Tx → List Task → List Ev → Prop
   | same {T L} : Act p o C S S' x T L x T L
   | place {T L} (r d td) : x.st = .active → p.reqs[r]? = some d → d.tx = x.id → p.txs[x.id]? = some td →
+      (td.rw = true ∨ Backend.isRead d.op = true) →
       Act p o C S S' x T L { x with reqs := x.reqs ++ [{ id := r }], placed := x.placed ++ [r] } T L
   | commit {T L} (e : Option Err) : (e.isSome → x.started = true) → x.st = .active ∨ (x.st = .inactive ∧ x.reqs = [] ∧ e = none) → Act p o C S S' x T L (x.committed o e) T L
   | deactivate {T L} : x.st = .active → x.cleanup = false → Act p o C S S' x T L { x with st := .inactive } T L
@@ -64,7 +65,8 @@ inductive Act (p : Prog) (o : Opts) (C : Prop) (S S' : Stores) (x : Tx) : List T
   | complete {T L} : x.cleanup = false →
       Act p o C S S' x (.complete x.id :: T) L { x with st := .finished } T (.complete x.id :: L)
   | abortEvent {T L} (e) : x.cleanup = false → Act p o C S S' x (.abortEvent x.id e :: T) L x T (.aborted x.id e :: L)
-  | execute {T L} (r res j) : x.started = true → x.st ≠ .finished → (∃ q ∈ x.reqs, q.id = r ∧ q.result = none) →
+  | execute {T L} (r res j) : x.started = true → x.st ≠ .finished → (∃ q ∈ x.reqs, q.id = r ∧ q.result = none ∧ x.reqs.find? (·.result.isNone) = some q) →
+      (∃ d, p.reqs[r]? = some d ∧ (Backend.isRead d.op = true → j = []) ∧ ∀ c ∈ j, c.1 = d.store) →
       Act p o C S S' x T L (x.executed r res j) (T ++ [.deliver x.id r res]) L
   | landComplete {T L} : 0 < x.commits → x.pending = none → x.st = .committing → x.doomed = none → (∀ q ∈ x.reqs, q.result.isSome) →
       Act p o C S S' x T L { x with commits := x.commits - 1, before := [], journal := [] } (T ++ [.complete x.id]) L

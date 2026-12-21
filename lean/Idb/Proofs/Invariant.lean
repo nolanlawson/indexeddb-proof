@@ -142,15 +142,15 @@ theorem good_instr {p o w} (h : Inv p o w) {i main} (hm : w.main = .run i :: mai
       split
       · exact skip _ rfl rfl (fun _ => rfl) rfl
       rename_i hst
-      generalize (!td.rw && _) = readOnly
-      cases readOnly
-      case true => exact skip _ rfl rfl (fun _ => rfl) rfl
+      split
+      · exact skip _ rfl rfl (fun _ => rfl) rfl
+      rename_i hro
       have hx : w.tx d.tx = some x := hx
       have hid := tx_id hx
       refine .one h hx (ids_setTx (w := { w with main }) (by intro _; rfl)) hs.1
         (fun _ => tx_setTx_some (w := { w with main }) hx (by intro _; rfl))
         (fun _ => ite_same' w.tasksOf) (fun _ => ite_same' w.endingsOf) (fun t' x _ hx => hmain t' x hx) ?_
-        (.place r d td (by simpa using hst) hd hid.symm (hid ▸ htd))
+        (.place r d td (by simpa using hst) hd hid.symm (hid ▸ htd) (by cases h : td.rw <;> simp_all))
       exact (hmain _ _ hx).imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)
     · exact skip _ rfl rfl (fun _ => rfl) rfl
   | commit t =>
@@ -386,12 +386,12 @@ theorem guard_some {c : Prop} [Decidable c] {u} : (guard c : Option Unit) = some
 
 /-- `execute`, without the monad. -/
 theorem execute_cases {p o w x w'} (h : execute p o w x = some w') :
-    x.started = true ∧ x.st ≠ .finished ∧ ∃ q ∈ x.reqs, q.result = none ∧ ∃ d, p.reqs[q.id]? = some d ∧
+    x.started = true ∧ x.st ≠ .finished ∧ ∃ q ∈ x.reqs, q.result = none ∧ x.reqs.find? (·.result.isNone) = some q ∧ ∃ d, p.reqs[q.id]? = some d ∧
       ((x.st = .committing ∧ ∃ e, w' = abortTx o w x.id (some e)) ∨ w' = executedWorld w x q.id d) := by
   simp only [execute, bind, Option.bind_eq_some_iff, guard_some] at h
   obtain ⟨_, hg, q, hq, d, hd, h⟩ := h
   have hg : x.started = true ∧ x.st ≠ .finished := by simpa using hg
-  refine ⟨hg.1, hg.2, q, List.mem_of_find?_eq_some hq, by simpa using List.find?_some hq, d, hd, ?_⟩
+  refine ⟨hg.1, hg.2, q, List.mem_of_find?_eq_some hq, by simpa using List.find?_some hq, hq, d, hd, ?_⟩
   split at h
   · rename_i e _ hs _; exact .inl ⟨hs, e, (Option.some.inj h).symm⟩
   · exact .inr (Option.some.inj h).symm
@@ -489,7 +489,7 @@ theorem good_background {p o w x w'} (h : Inv p o w) (hx : w.tx x.id = some x) (
       (hq _ (by simp [Task.about]) (by simp [Task.about])) (fun _ => ite_same' w.endingsOf) hother
       (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.queueStart h3 h1 h2)
   | execute he =>
-    obtain ⟨h1, h2, q, hq1, hq2, d, hd, ⟨hs, e, rfl⟩ | rfl⟩ := execute_cases he
+    obtain ⟨h1, h2, q, hq1, hq2, hq3, d, hd, ⟨hs, e, rfl⟩ | rfl⟩ := execute_cases he
     · obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view o (some e) hx h2
       exact .one h hx c2 (c1 ▸ h.shape) c4 c5 (fun t' => (c6 t').trans (ite_same' w.endingsOf))
         (c1 ▸ hother) (c1 ▸ hmain.imp rfl id (by simp [Tx.aborted]) (fun _ _ a => a))
@@ -497,7 +497,7 @@ theorem good_background {p o w x w'} (h : Inv p o w) (hx : w.tx x.id = some x) (
     · exact .one h hx (by exact ids_setTx (w := { w with stores := _ }) (by intro _; rfl)) h.shape
         (fun _ => tx_setTx_some (w := { w with stores := _ }) hx (by intro _; rfl))
         (hq _ (by simp [Task.about]) (by simp [Task.about])) (fun _ => ite_same' w.endingsOf) hother
-        (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.execute _ _ _ h1 h2 ⟨q, hq1, rfl, hq2⟩)
+        (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.execute _ _ _ h1 h2 ⟨q, hq1, rfl, hq2, hq3⟩ ⟨d, hd, by intro h; simp [h], by intro c; split <;> simp_all⟩)
   | land hl =>
     obtain ⟨h1, h1', h2, ⟨hd, hr, hm, rfl⟩ | ⟨hd, hs, rfl⟩ | ⟨hd, hs, rfl⟩⟩ := land_cases hl
     all_goals
