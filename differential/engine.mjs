@@ -4,6 +4,8 @@
 import { fork } from "node:child_process"; import { readFileSync } from "node:fs";
 import { random } from "./programs.mjs"; import { oracle } from "./oracle.mjs"; import { kind } from "./rates.mjs"; import { runAll } from "./browser.mjs"; import { text } from "./report.mjs";
 // Final data = the committed transactions' successful requests, one transaction after another in creation order; reads agree too.
+// This is isolation plus rollback, NOT "all or nothing": it accepts a transaction that commits although one of its requests failed,
+// such as Firefox's commit() bug. That part is `FailureAborts` in lean/Idb/Statements.lean.
 export const serial = (p, t) => {
   const ev = t.split(" "), done = p.txs.map((_, i) => ev.includes(`T${i}:complete`)), s = [new Map([[0, 100]]), new Map()];
   for (const i of p.txs.keys()) if (done[i]) for (const e of ev) { const m = e.match(/^r(\d+)([=~])(.*)$/); if (!m || p.reqs[m[1]].tx !== i) continue;
