@@ -6,3 +6,5 @@ import Idb.Proofs.CommitIsFinal
 import Idb.Proofs.NothingStuck
 import Idb.Proofs.Exclusive
 import Idb.Proofs.AbortRestores
+import Idb.Proofs.Counterexamples
+import Idb.Proofs.Needs
