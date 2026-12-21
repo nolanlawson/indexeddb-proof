@@ -23,8 +23,8 @@ def Tx.cleaned (o : Opts) (x : Tx) : Tx :=
   else x
 
 /-- `j` is what is remembered for undoing. -/
-def Tx.executed (x : Tx) (r : Nat) (res : Res) (j : Nat × Backend.Change) : Tx := { x with
-  journal := j :: x.journal, ran := x.ran ++ [(r, res)]
+def Tx.executed (x : Tx) (r : Nat) (res : Res) (j : List (Nat × Backend.Change)) : Tx := { x with
+  journal := j ++ x.journal, ran := x.ran ++ [(r, res)]
   doomed := x.doomed <|> (if x.st = .committing then res.error else none)
   reqs := x.reqs.map fun q => if q.id = r then { q with result := some res } else q }
 
@@ -37,9 +37,12 @@ to `x'`, `T'` and `L'`, while the stores go from `S` to `S'`. The stores are onl
 inductive Act (p : Prog) (o : Opts) (C : Prop) (S S' : Stores) (x : Tx) : List Task → List Ev → Tx → List Task → List Ev → Prop
   | same {T L} : Act p o C S S' x T L x T L
   | place {T L} (r d td) : x.st = .active → p.reqs[r]? = some d → d.tx = x.id → p.txs[x.id]? = some td →
-      Act p o C S S' x T L { x with reqs := x.reqs ++ [{ id := r }] } T L
+      Act p o C S S' x T L { x with reqs := x.reqs ++ [{ id := r }], placed := x.placed ++ [r] } T L
   | commit {T L} (e : Option Err) : (e.isSome → x.started = true) → x.st = .active ∨ (x.st = .inactive ∧ x.reqs = [] ∧ e = none) → Act p o C S S' x T L (x.committed o e) T L
   | deactivate {T L} : x.st = .active → x.cleanup = false → Act p o C S S' x T L { x with st := .inactive } T L
+  /-- the end of an error event whose handler called `commit()` -/
+  | settle {T L} (d : Option Err) : x.pending.isSome → (x.doomed.isSome → d.isSome) →
+      Act p o C S S' x T L { x with pending := none, doomed := d } T L
   /-- by script, by a handler that threw, by an error nobody prevented, or by a request that failed too late -/
   | abort {T L} (e) : x.st = .active ∨ x.st = .inactive ∨
         (x.st = .committing ∧ x.started = true ∧ ∃ q ∈ x.reqs, q.result = none) →
@@ -63,7 +66,7 @@ inductive Act (p : Prog) (o : Opts) (C : Prop) (S S' : Stores) (x : Tx) : List T
   | abortEvent {T L} (e) : x.cleanup = false → Act p o C S S' x (.abortEvent x.id e :: T) L x T (.aborted x.id e :: L)
   | execute {T L} (r res j) : x.started = true → x.st ≠ .finished → (∃ q ∈ x.reqs, q.id = r ∧ q.result = none) →
       Act p o C S S' x T L (x.executed r res j) (T ++ [.deliver x.id r res]) L
-  | landComplete {T L} : 0 < x.commits → x.st = .committing → x.doomed = none → (∀ q ∈ x.reqs, q.result.isSome) →
+  | landComplete {T L} : 0 < x.commits → x.pending = none → x.st = .committing → x.doomed = none → (∀ q ∈ x.reqs, q.result.isSome) →
       Act p o C S S' x T L { x with commits := x.commits - 1, before := [], journal := [] } (T ++ [.complete x.id]) L
   /-- a leftover run of "commit a transaction" that finds the transaction not committing -/
   | landNothing {T L} : 0 < x.commits → x.st ≠ .committing → Act p o C S S' x T L { x with commits := x.commits - 1 } T L
@@ -83,6 +86,7 @@ structure TxOk (p : Prog) (o : Opts) (x : Tx) (T : List Task) (L : List Ev) : Pr
     ((x.cleanup = false ∧ (x.st = .committing ∨ x.st = .finished)) ∨
      (x.reqs = [] ∧ (∀ r res, Task.deliver x.id r res ∉ T) ∧ x.st ≠ .active))
   doomedSt : x.doomed.isSome → x.cleanup = false ∧ (x.st = .committing ∨ x.st = .finished)
+  pendingSt : x.pending.isSome → x.started = true ∧ (x.st = .committing) ∧ Task.complete x.id ∉ T ∧ Ev.complete x.id ∉ L
   dooms : o.failureDooms = true → x.st = .committing → ∀ q ∈ x.reqs, ∀ e, q.result = some (.err e) → x.doomed.isSome
   -- No abort event is queued behind a complete event, unless it is all over.
   order : T.Pairwise (fun a b => a = .complete x.id → ∀ e, b ≠ .abortEvent x.id e) ∨
@@ -133,7 +137,7 @@ theorem TxOk.new (p o t) : TxOk p o { id := t } [] [] := by constructor <;> simp
 set_option maxHeartbeats 1000000 in
 theorem TxOk.act {p o C S S' x T L x' T' L'} (h : TxOk p o x T L) (a : Act p o C S S' x T L x' T' L') :
     TxOk p o x' T' L' := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16⟩ := h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := h
   cases a with
   | same => constructor <;> assumption
   | place r d td => constructor <;> grind
@@ -141,7 +145,7 @@ theorem TxOk.act {p o C S S' x T L x' T' L'} (h : TxOk p o x T L) (a : Act p o C
     have := @firstError_none _ x.reqs
     have := @firstError_some _ x.reqs
     constructor <;> simp only [Tx.committed] <;> grind
-  | deactivate => constructor <;> grind
+  | deactivate | settle => constructor <;> grind
   | cleanup => simp only [Tx.cleaned]; split <;> constructor <;> grind
   | abort e hs | landAbort e hc hd hs =>
     have a1 := @complete_abortTasks _ x.id T e

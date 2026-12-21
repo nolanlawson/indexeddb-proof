@@ -38,11 +38,13 @@ theorem started_progress {p o w x} (h1 : o.cleanupOnlyActive = true) (h2 : o.pro
     simp_all
   | inactive => exact no _ (next_cases.2 (.inr (.inr ⟨x, hx, .prose h2 hs hst hreqs hmain⟩)))
   | committing =>
+    have hpend : x.pending = none := by
+      have := (hi.main _ x ht).pending; cases h : x.pending <;> simp_all
     have hc : 0 < x.commits := by simpa [htasks] using hk.committing hst
     have : (land o w x).isSome := by
-      have hg : (guard (x.commits > 0 && x.reqs.all (·.result.isSome) &&
+      have hg : (guard (x.commits > 0 && x.pending.isNone && x.reqs.all (·.result.isSome) &&
           (x.doomed.isNone || (x.reqs.isEmpty && w.main.isEmpty))) : Option Unit) = some () :=
-        guard_some.2 (by simp [hc, hreqs, hmain])
+        guard_some.2 (by simp [hc, hreqs, hmain, hpend])
       simp only [land, hg, bind, Option.bind]
       split <;> rfl
     obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.1 this

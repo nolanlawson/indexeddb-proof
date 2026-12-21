@@ -19,20 +19,21 @@ def Task.notDeliver : Task → Bool | .deliver .. => false | _ => true
 
 /-- What `abortTx` does to the transaction, to its tasks, and to the stores. -/
 def Tx.aborted (x : Tx) : Tx := { x with
-  st := .finished, before := [], journal := [], ran := [], reqs := x.reqs.map fun r => { r with result := some (r.result.getD (.err .abort)) } }
+  st := .finished, before := [], journal := [], pending := none, ran := [], dead := true, reqs := x.reqs.map fun r => { r with result := some (r.result.getD (.err .abort)) } }
 def abortTasks (T : List Task) (t : Nat) (e : Option Err) : List Task := T.filter Task.notDeliver ++ [.abortEvent t e]
 def restore (before : List (Nat × Store)) (S : Stores) : Stores := before.foldl (fun s (n, old) => setStore s n old) S
 
 /-- What an abort makes of the stores. -/
 def undone (o : Opts) (x : Tx) (S : Stores) : Stores := if o.undoLog then undo x.journal S else restore x.before S
 
-/-- What `commitTx` does to the transaction; `e` is the unhandled error whose event is being dispatched. -/
+/-- What `commitTx` does to the transaction; `e` is the error whose event is being dispatched. -/
 def Tx.committed (o : Opts) (e : Option Err) (x : Tx) : Tx := { x with
   st := .committing, commits := x.commits + 1
-  doomed := x.doomed <|> (if o.failureDooms then firstError x.reqs else none) <|> e }
+  doomed := x.doomed <|> (if o.failureDooms then firstError x.reqs else none)
+  pending := e }
 
 /-- The `e` of `Tx.committed`. -/
-def lateError (o : Opts) (w : World) (x : Tx) : Option Err := if o.eventDooms && x.started then unhandled w x.id else none
+def lateError (o : Opts) (w : World) (x : Tx) : Option Err := if o.eventDooms && x.started then dispatching w x.id else none
 
 theorem tx_id {w : World} {t x} (h : w.tx t = some x) : x.id = t := by
   simpa using List.find?_some h
@@ -119,8 +120,19 @@ theorem commitTx_view {w : World} {t x} (o : Opts) (h : w.tx t = some x) :
   refine (tx_setTx (by intro _; rfl)).trans ?_
   rw [h]; cases tx_id h; rfl
 
+theorem lateError_some {o w x} (h : (lateError o w x).isSome) : ∃ e, .after x.id e ∈ w.main := by
+  simp only [lateError] at h
+  split at h
+  · obtain ⟨s, hs, h⟩ := List.findSome?_isSome_iff.1 h
+    split at h
+    · split at h
+      · rename_i e; subst e; exact ⟨_, hs⟩
+      · simp at h
+    · simp at h
+  · simp at h
+
 theorem lateError_idle {o w x} (h : w.main = []) : lateError o w x = none := by
-  simp [lateError, unhandled, h]
+  simp [lateError, dispatching, h]
 
 #print axioms abortTx_view
 #print axioms commitTx_view

@@ -143,7 +143,11 @@ structure Tx where
   doomed : Option Err := none       -- only used by the amendment `failureDooms`
   before : List (Nat × Store) := [] -- the stores as they were, for undoing
   journal : List (Nat × Backend.Change) := []  -- the changes made, with their stores, newest first; see `undoLog`
-  ran : List (Nat × Res) := []      -- the requests performed and not undone, in order. Only the proofs look at it.
+  pending : Option Err := none      -- only used by the amendment `eventDooms`
+  -- Only the proofs look at the rest.
+  placed : List Nat := []           -- the requests placed, in order
+  ran : List (Nat × Res) := []      -- the requests performed and not undone, in order
+  dead : Bool := false              -- "abort a transaction" has run
   deriving DecidableEq, Hashable
 
 inductive Task
@@ -191,8 +195,10 @@ structure Opts where
   request an AbortError, and misses requests that failed just before `commit()`. All three browsers follow
   this rule in outline (see `differential/`). -/
   failureDooms : Bool := false
-  /-- `commit()` in an error event's handler dooms the transaction as well, unless the event was canceled before. Without
-  this it cancels the abort that the unhandled error would have caused. -/
+  /-- "An abort will also be initiated following a failed request that is not handled by script" (the lifetime section)
+  also holds if a handler of the error event has called `commit()`. The commit waits for the end of the event, and if
+  nobody has called `preventDefault()` by then, the transaction is doomed. In the text, `commit()` there cancels the
+  abort: "fire an error event" only aborts a transaction that is still active. WebKit follows this rule. -/
   eventDooms : Bool := false
   /-- Not an amendment but another reading of "all the changes made by the transaction are reverted": undo each recorded
   change, newest first, instead of putting back a copy of the stores. -/
@@ -232,16 +238,16 @@ def abortTx (o : Opts) (w : World) (t : Nat) (e : Option Err) : World :=
       stores := if o.undoLog then undo x.journal w.stores else x.before.foldl (fun s (n, old) => setStore s n old) w.stores
       tasks := w.tasks.filter fun | .deliver t' _ _ => t' ≠ t | _ => true }
     let w := w.setTx t fun x => { x with
-      st := .finished, before := [], journal := [], ran := [], reqs := x.reqs.map fun r => { r with result := some (r.result.getD (.err .abort)) } }
+      st := .finished, before := [], journal := [], pending := none, ran := [], dead := true, reqs := x.reqs.map fun r => { r with result := some (r.result.getD (.err .abort)) } }
     w.queue (x.reqs.map (.aborted ·.id) ++ [.abortEvent t e])
 
 def Result.error {V} : Result V → Option Err | .err e => some e | _ => none
 def firstError (rs : List Req) : Option Err := rs.findSome? (·.result.bind Result.error)
 
-/-- The error whose event is being dispatched at a request of `t`, if there is one and it has not been canceled.
+/-- The error whose event is being dispatched at a request of `t`, if there is one.
 (Then `t` has started; `commitTx` checks that again only because it saves the proofs an invariant.) -/
-def unhandled (w : World) (t : Nat) : Option Err :=
-  if w.canceled then none else w.main.findSome? fun | .after t' e => if t' = t then e else none | _ => none
+def dispatching (w : World) (t : Nat) : Option Err :=
+  w.main.findSome? fun | .after t' e => if t' = t then e else none | _ => none
 
 /-- "Commit a transaction": the part that isn't in parallel. -/
 def commitTx (o : Opts) (w : World) (t : Nat) : World :=
@@ -250,7 +256,8 @@ def commitTx (o : Opts) (w : World) (t : Nat) : World :=
   | some _ =>
     w.setTx t fun x => { x with
       st := .committing, commits := x.commits + 1
-      doomed := x.doomed <|> (if o.failureDooms then firstError x.reqs else none) <|> (if o.eventDooms && x.started then unhandled w t else none) }
+      doomed := x.doomed <|> (if o.failureDooms then firstError x.reqs else none)
+      pending := if o.eventDooms && x.started then dispatching w t else none }
 
 /-- The rest of a script that threw is skipped. -/
 def skipScript : List Step → List Step
@@ -267,7 +274,7 @@ def runInstr (p : Prog) (o : Opts) (w : World) : Instr → World
       | some x, some td =>
         if x.st ≠ .active then w.say (.placeThrew r .inactive)
         else if !td.rw && !Backend.isRead d.op then w.say (.placeThrew r .readOnly)
-        else { w.setTx d.tx fun x => { x with reqs := x.reqs ++ [{ id := r }] } with placed := r :: w.placed }
+        else { w.setTx d.tx fun x => { x with reqs := x.reqs ++ [{ id := r }], placed := x.placed ++ [r] } with placed := r :: w.placed }
       | _, _ => w
   | .commit t =>
     match w.tx t with
@@ -285,7 +292,12 @@ def afterEvent (o : Opts) (w : World) (t : Nat) (e : Option Err) : World :=
   match w.tx t with
   | none => w
   | some x =>
-    if x.st ≠ .active then w else
+    if x.st ≠ .active then
+      match x.pending with
+      | none => w
+      | some e => w.setTx t fun x => { x with
+          pending := none, doomed := if w.canceled then x.doomed else x.doomed <|> some (if w.threw then .abort else e) }
+    else
     let w := w.setTx t fun x => { x with st := .inactive }
     let commitIfDone (w : World) := if x.reqs.isEmpty then commitTx o w t else w
     match e with
@@ -350,14 +362,14 @@ def execute (p : Prog) (o : Opts) (w : World) (x : Tx) : Option World := do
     let w := w.setTx x.id fun x => { x with
       doomed := x.doomed <|> (if x.st = .committing then res.error else none)
       reqs := x.reqs.map fun q => if q.id = r.id then { q with result := some res } else q
-      journal := (d.store, Backend.diff old s) :: x.journal
+      journal := (if Backend.isRead d.op then [] else [(d.store, Backend.diff old s)]) ++ x.journal
       ran := x.ran ++ [(r.id, res)] }
     return w.queue [.deliver x.id r.id res]
 
 /-- "Commit a transaction", in parallel: every request is processed, so write and queue the event.
 A doomed transaction instead waits for the remaining events, and aborts. -/
 def land (o : Opts) (w : World) (x : Tx) : Option World := do
-  guard (x.commits > 0 && x.reqs.all (·.result.isSome) && (x.doomed.isNone || (x.reqs.isEmpty && w.main.isEmpty)))
+  guard (x.commits > 0 && x.pending.isNone && x.reqs.all (·.result.isSome) && (x.doomed.isNone || (x.reqs.isEmpty && w.main.isEmpty)))
   let w := w.setTx x.id fun x => { x with commits := x.commits - 1 }
   if x.doomed.isSome then return abortTx o w x.id x.doomed
   else if x.st = .committing then return (w.setTx x.id fun x => { x with before := [], journal := [] }).queue [.complete x.id]

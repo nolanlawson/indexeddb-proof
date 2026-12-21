@@ -1,5 +1,5 @@
 name = "idb"
-defaultTargets = ["Idb", "oracle", "dataOracle"]
+defaultTargets = ["Idb", "oracle", "dataOracle", "joinedOracle"]
 [[lean_lib]]
 name = "Idb"
 [[lean_exe]]

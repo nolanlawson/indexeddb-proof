@@ -120,7 +120,7 @@ theorem step_stores {p o w w'} (hu : o.undoLog = false) (hi : Inv p o w) (hw : w
       rename_i x hx
       have hx : w.tx t = some x := hx
       split
-      · exact .inl rfl
+      · left; split <;> rfl
       rename_i hs
       -- aborting after the transaction was made inactive restores the same snapshot
       let w1 := ({ w with main := main } : World).setTx t fun x => { x with st := .inactive }
@@ -157,7 +157,7 @@ theorem step_stores {p o w w'} (hu : o.undoLog = false) (hi : Inv p o w) (hw : w
           (tx_setTx_some (w := { w with stores := _ }) ht (by intro _; rfl)).trans (ite_eq_left rfl)
         rw [this]; simpa using executed_ne hq1 hq2
     | land hl =>
-      obtain ⟨h1, h2, ⟨hd, hr, hm, rfl⟩ | ⟨hd, hs, rfl⟩ | ⟨hd, hs, rfl⟩⟩ := land_cases hl
+      obtain ⟨h1, -, h2, ⟨hd, hr, hm, rfl⟩ | ⟨hd, hs, rfl⟩ | ⟨hd, hs, rfl⟩⟩ := land_cases hl
       · have hx1 := (tx_setTx_some (f := fun x => { x with commits := x.commits - 1 }) ht (by intro _; rfl)).trans (ite_eq_left (rfl : x.id = x.id))
         by_cases hf : x.st = .finished
         · left; simp only [abortTx, hx1, hf, ite_true]; rfl
@@ -182,7 +182,7 @@ theorem later_hasStore {p o w w' n} (hu : o.undoLog = false) (hi : Inv p o w) (h
 /-- A running transaction still has its snapshot, or it can only complete. -/
 def Undoable (b : List (Nat × Store)) (x : Tx) : Prop :=
   x.started = true ∧ (x.before = b ∨ x.st = .finished ∨
-    (x.st = .committing ∧ x.doomed = none ∧ ∀ q ∈ x.reqs, q.result.isSome))
+    (x.st = .committing ∧ x.pending = none ∧ x.doomed = none ∧ ∀ q ∈ x.reqs, q.result.isSome))
 
 theorem Act.undoable {p o C S S' x T L x' T' L' b} (a : Act p o C S S' x T L x' T' L') (hk : TxOk p o x T L)
     (h : Undoable b x) : Undoable b x' := by
