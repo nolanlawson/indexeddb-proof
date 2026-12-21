@@ -8,19 +8,20 @@ The WebKit build is not Safari, but the code blamed below is shared code on WebK
 
 ### B1. Firefox: a transaction with a failed request commits after `commit()` — file it
 `put(a); add(duplicate); put(b); commit()` fires `complete` and keeps both puts. The spec, Chromium and WebKit abort and keep nothing.
-- Spec: the note in `commit()`: "The transaction will abort if a pending request fails".
+- Spec: the commit steps abort this program on every possible timing, also read literally. (The note on `commit()` says so too, but it is not normative.)
+- When `commit()` is called in a success handler just after the failing `add()`, Firefox completes too, but the text allows that: see S3.
 - Cause (read in the source, not tested with a patch): `ActorsParent.cpp`, `CommitOrAbort` compares the last failed request with the last request before the commit, for equality, so an earlier failure is ignored. `IDBTransaction.cpp`, `SendCommit` is also off by one when `commit()` is called in one of the transaction's own handlers.
 - WPT misses it because the failing `add()` in `idb-explicit-commit.any.js` is the last request.
 - Found by: random programs compared with the Lean model.
 - Known? No match. Closest: Mozilla 1833219 (partial commit, but caused by a nested event loop), 2080749 (requests after a quota error), and closed intermittent failures of the WPT test (1609104, 1609957, 1611597, 1738619, 1738620, 1747554).
-- Draft test: `wpt/idb-explicit-commit-pending-failure.any.js`, tests 1 and 2.
+- Draft test: `wpt/idb-explicit-commit-pending-failure.any.js`.
 
 ### B2. WebKit: an index cursor returns old records again after a change to the store — file it
-With index records 1/1 1/2 2/3 3/4 4/5, one `cursor.update()` at 1/1 that changes no key gives 1/1 1/2 2/3 **1/2** 3/4 **1/2** 4/5 **1/2**. Any `put`, `delete` or `update` in the transaction can trigger it, in every direction. Object store cursors are not affected.
+With index records 1/1 1/2 2/3 3/4 4/5, one `cursor.update()` at 1/1 that changes no key gives 1/1 1/2 2/3 **1/2** 3/4 **1/2** 4/5 **1/2**. A `put`, `delete` or `update` triggers it if records **with the same index key** are still to come. It is not seen if every record is updated, if index keys are unique, or with `prevunique` (`node ../review/webkit-trigger.mjs`). Object store cursors are not affected.
 - Spec: "iterate a cursor" only finds records after the current position.
 - Cause (read in the source, not tested with a patch): `SQLiteIDBCursor::internalFetchNextRecord` steps `m_preIndexStatement` (remaining records with the same key) before the main statement on every fetch, also after it returned `SQLITE_DONE`. SQLite restarts a finished statement when it is stepped again.
 - Found by: random programs compared with the Lean model.
-- Known? No match. Closest: 178380 and 190917/207437 (records *skipped* after changes; the fix for those added this statement), 319640 (unique cursor on an empty range).
+- Known? No match. Closest, to cite when filing: 178995 and 192987 (both open; records *skipped* after `update()`, and both repros now pass), 178380 and 190917/207437 (the same symptom; the fix added this statement), 319640 (unique cursor on an empty range).
 - Draft test: `wpt/idbcursor-index-changed-while-iterating.any.js`.
 
 ### B3. Firefox: `advance(n)` counts duplicates on `nextunique` and `prevunique` cursors — file it
@@ -35,7 +36,7 @@ With index records 1/1 2/2 2/3 3/4, `advance(2)` from 1/1 on a `nextunique` curs
 ### B4. `transaction.error` is wrong after a failure during `commit()`, in all three — comment on known bugs first
 Expected ConstraintError. Firefox AbortError, WebKit null. Chromium is right, except UnknownError if the handler called `preventDefault()`.
 - Known? **Partly.** Mozilla 1707986 (UNCONFIRMED) reports AbortError for quota errors: add this case there. Chromium 40179473 (fixed 2021) was the same symptom for quota; the `preventDefault()` case looks new. WebKit: no match.
-- Draft test: the same file as B1, tests 3 and 4.
+- Draft test: `wpt/idb-explicit-commit-error.any.js`. Its second test also needs #489 fixed.
 
 ### B5. WebKit: `commit()` in an `onerror` handler aborts the transaction — ask first
 `add(duplicate).onerror = () => tx.commit()` completes per spec and in Chromium and Firefox; WebKit aborts. The WebKit source does this on purpose, and the spec behaviour surprises people too: `commit()` here cancels the abort. It may be better to raise it with the spec (see S1).
@@ -63,11 +64,11 @@ Aborted transactions are affected too. A comment on the issue says that aborting
 ### S2. "Fire a success event" carries on after aborting — file it
 When a handler throws, the error version says to abort "and terminate these steps". The success version doesn't, so it goes on to commit the transaction it just aborted: read literally, both `abort` and `complete` fire. No browser does this. Found by: exhaustive search of the literal model. Known? No match in the full text of the w3c tracker.
 
-### S3. A request that failed just before `commit()` is forgiven, or not, depending on timing — file it, with B1
-`commit()` waits for the requests that are still being processed, then checks for errors. A request already processed but whose error event hasn't fired is missed, so the same program can abort or complete. Found by: exhaustive search of the model. Known? No match. Related: #484 (a TLA+ model by a Servo developer, about counting requests).
+### S3. A request that failed just before `commit()` is forgiven, or not, depending on timing — KNOWN, agreed in w3c/IndexedDB#242
+`commit()` waits for the requests that are still being processed, then checks for errors. A request already processed but whose error event hasn't fired is missed, so the same program can abort or complete. Found by: exhaustive search of the model. Known? **Yes.** On 12 Dec 2018 Chromium's engineers and the spec editor [agreed](https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869) that a transaction may commit only if every error has been handled by the page when `commit()` arrives. That never reached the algorithm, so it is still worth filing as "write down what was agreed". Our first search missed it; the peer review found it. Related: #484 (a TLA+ model by a Servo developer, about counting requests). Draft test: `wpt/idb-explicit-commit-late-failure.any.js`.
 
-### S4. After such a failure, the failed request gets AbortError — mention in S3
-The commit steps abort at once, and "abort a transaction" gives AbortError to every request whose event hasn't fired. All three browsers instead deliver the real ConstraintError and the later results, then abort. Found by: comparing browsers with the model.
+### S4. The commit steps contradict their own note about later requests — file it
+The commit steps abort at once, and "abort a transaction" gives AbortError to every request whose event hasn't fired. So `put(a); add(duplicate); put(b); commit()` gives `put(b)` an AbortError. The note on `commit()` says that success events "will still fire", and all three browsers do that and abort at the end. Only "abort at the end" is our inference from the browsers. Found by: comparing browsers with the model. Known? No match in the w3c tracker; the other trackers were not searched for it.
 
 ### S5. When may a transaction without requests start committing? — mention in #489
 A transaction with no requests that is blocked by another one: in Chromium and Firefox `abort()` throws InvalidStateError because it is already committing; WebKit lets it abort. The text allows both. Shown by `node empty.mjs` (20 of 20 runs each). Related remarks are in the comments on #489.
@@ -93,6 +94,7 @@ SharedArrayBuffer keys (#506, #508), `databases()` during an upgrade (#442; the 
 ## What was searched
 - **w3c/IndexedDB**: the full text of all 501 issues and pull requests and 1,600 comments, downloaded and searched locally.
 - **Mozilla**: titles of all 3,267 bugs in Core::Storage: IndexedDB. Comments for: `mLastRequestBeforeCommit`; explicit commit error; explicit commit ConstraintError; IDBTransaction commit abort preventDefault; transaction.error AbortError commit; commit() partial write; commit() duplicate add complete; nextunique advance; prevunique advance; unique cursor advance; IDBCursor.advance; cursor key undefined after end; cursor primaryKey undefined; cursor exhausted key.
+- **Peer review** (`../review/REVIEW.md`): searched Bugzilla, WebKit, and GitHub again for B1-B3, and the w3c tracker with wider patterns.
 - **WebKit**: titles of IndexedDB bugs 2013-2026. Comments for: SQLiteIDBCursor preIndexStatement; `m_preIndexStatement`; IDBCursor update index backwards; cursor nextunique put during iteration; IDBCursor infinite loop; commit() onerror preventDefault; IDBTransaction commit error null; `willAbortTransactionAfterDispatchingEvent`; cursor.update duplicate records index; cursor visits record twice; transaction.error null abort ConstraintError.
 - **Chromium** (through the site's own search, in a browser): indexeddb with commit UnknownError; transaction.error; num_errors_handled; preventDefault commit; transaction error null after abort(); and IDBTransaction.commit; IDBTransaction error abort; IDBCursor key undefined; IDBCursor primaryKey after end; indexeddb cursor key last value null result.
 - **Web search** for B1-B4, including Dexie's issues.

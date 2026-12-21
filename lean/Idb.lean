@@ -8,3 +8,4 @@ import Idb.Proofs.Exclusive
 import Idb.Proofs.AbortRestores
 import Idb.Proofs.Counterexamples
 import Idb.Proofs.Needs
+import Idb.DataProofs
