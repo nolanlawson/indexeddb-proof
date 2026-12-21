@@ -1,0 +1,22 @@
+{
+  "back-forward-cache-open-connection.window.js": "back/forward cache",
+  "back-forward-cache-open-transaction.window.js": "back/forward cache",
+  "database-names-by-origin.html": "iframes and several origins",
+  "file_support.sub.html": "a form in an iframe, and <input type=file>",
+  "idb-partitioned-basic.sub.html": "windows and iframes of several origins",
+  "idb-partitioned-coverage.sub.html": "windows and iframes of several origins",
+  "idb-partitioned-persistence.sub.html": "windows and iframes of several origins",
+  "idb_webworkers.htm": "web workers",
+  "idbfactory-databases-opaque-origin.html": "iframes, data: workers and opaque origins",
+  "idbfactory-deleteDatabase-opaque-origin.html": "iframes, data: workers and opaque origins",
+  "idbfactory-inherited-origin.window.js": "windows and inherited origins",
+  "idbfactory-open-opaque-origin.html": "iframes, data: workers and opaque origins",
+  "idbfactory-origin-isolation.html": "iframes and origin isolation",
+  "idbindex-cross-realm-methods.html": "an iframe, for a second realm with its own IndexedDB",
+  "idbobjectstore-cross-realm-methods.html": "an iframe, for a second realm with its own IndexedDB",
+  "ready-state-destroyed-execution-context.html": "an iframe that is removed",
+  "storage-buckets.https.any.js": "navigator.storageBuckets",
+  "transaction-inflight-worker-terminate.window.js": "web workers",
+  "value-not-exposed-in-worker.tentative.html": "RTCPeerConnection and web workers",
+  "worker-termination-aborts-upgrade.window.js": "web workers"
+}
