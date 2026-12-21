@@ -5,6 +5,7 @@ A step changes at most a few things about one transaction. To keep the proofs sm
 one transaction `t` at a time: its record `w.tx t`, its queued tasks `w.tasksOf t`, and its logged endings
 `w.endingsOf t`. The lemmas here say how the primitive operations of the model change these three. -/
 namespace Idb.Tx
+variable [Backend]
 
 def Task.about (t : Nat) : Task → Bool
   | .start t' | .deliver t' _ _ | .complete t' | .abortEvent t' _ => t' = t
@@ -18,13 +19,20 @@ def Task.notDeliver : Task → Bool | .deliver .. => false | _ => true
 
 /-- What `abortTx` does to the transaction, to its tasks, and to the stores. -/
 def Tx.aborted (x : Tx) : Tx := { x with
-  st := .finished, before := [], reqs := x.reqs.map fun r => { r with result := some (r.result.getD (.err .abort)) } }
+  st := .finished, before := [], journal := [], ran := [], reqs := x.reqs.map fun r => { r with result := some (r.result.getD (.err .abort)) } }
 def abortTasks (T : List Task) (t : Nat) (e : Option Err) : List Task := T.filter Task.notDeliver ++ [.abortEvent t e]
 def restore (before : List (Nat × Store)) (S : Stores) : Stores := before.foldl (fun s (n, old) => setStore s n old) S
 
-/-- What `commitTx` does to the transaction. -/
-def Tx.committed (o : Opts) (x : Tx) : Tx := { x with
-  st := .committing, commits := x.commits + 1, doomed := x.doomed <|> (if o.failureDooms then firstError x.reqs else none) }
+/-- What an abort makes of the stores. -/
+def undone (o : Opts) (x : Tx) (S : Stores) : Stores := if o.undoLog then undo x.journal S else restore x.before S
+
+/-- What `commitTx` does to the transaction; `e` is the unhandled error whose event is being dispatched. -/
+def Tx.committed (o : Opts) (e : Option Err) (x : Tx) : Tx := { x with
+  st := .committing, commits := x.commits + 1
+  doomed := x.doomed <|> (if o.failureDooms then firstError x.reqs else none) <|> e }
+
+/-- The `e` of `Tx.committed`. -/
+def lateError (o : Opts) (w : World) (x : Tx) : Option Err := if o.eventDooms && x.started then unhandled w x.id else none
 
 theorem tx_id {w : World} {t x} (h : w.tx t = some x) : x.id = t := by
   simpa using List.find?_some h
@@ -72,9 +80,9 @@ theorem ids_setTx (hf : ∀ x, (f x).id = x.id) : (w.setTx t f).ids = w.ids := b
 end setTx
 
 /-- `abortTx`, seen from every transaction. -/
-theorem abortTx_view {w : World} {t x} (e : Option Err) (h : w.tx t = some x) (hs : x.st ≠ .finished) :
-    let w' := abortTx w t e
-    w'.main = w.main ∧ w'.ids = w.ids ∧ w'.stores = restore x.before w.stores ∧
+theorem abortTx_view {w : World} {t x} (o : Opts) (e : Option Err) (h : w.tx t = some x) (hs : x.st ≠ .finished) :
+    let w' := abortTx o w t e
+    w'.main = w.main ∧ w'.ids = w.ids ∧ w'.stores = undone o x w.stores ∧
     (∀ t', w'.tx t' = if t' = t then some x.aborted else w.tx t') ∧
     (∀ t', w'.tasksOf t' = if t' = t then abortTasks (w.tasksOf t) t e else w.tasksOf t') ∧
     (∀ t', w'.endingsOf t' = w.endingsOf t') := by
@@ -104,12 +112,15 @@ theorem abortTx_view {w : World} {t x} (e : Option Err) (h : w.tx t = some x) (h
 theorem commitTx_view {w : World} {t x} (o : Opts) (h : w.tx t = some x) :
     let w' := commitTx o w t
     w'.main = w.main ∧ w'.ids = w.ids ∧ w'.stores = w.stores ∧
-    (∀ t', w'.tx t' = if t' = t then some (x.committed o) else w.tx t') ∧
+    (∀ t', w'.tx t' = if t' = t then some (x.committed o (lateError o w x)) else w.tx t') ∧
     w'.tasks = w.tasks ∧ w'.log = w.log := by
   simp only [commitTx, h]
   refine ⟨rfl, ids_setTx (fun _ => rfl), rfl, fun t' => ?_, rfl, rfl⟩
   refine (tx_setTx (by intro _; rfl)).trans ?_
-  rw [h]; rfl
+  rw [h]; cases tx_id h; rfl
+
+theorem lateError_idle {o w x} (h : w.main = []) : lateError o w x = none := by
+  simp [lateError, unhandled, h]
 
 #print axioms abortTx_view
 #print axioms commitTx_view

@@ -4,6 +4,7 @@ import Idb.Tx
 Only statements, so that they can be reviewed without reading proofs. The proofs are in `Idb/Proofs/`.
 All of them are about every program, every initial content and every schedule of the model in `Idb/Tx.lean`. -/
 namespace Idb.Tx
+variable [Backend]
 
 abbrev Stores := List (Nat × Store)
 

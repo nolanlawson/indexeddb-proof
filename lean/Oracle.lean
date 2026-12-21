@@ -18,8 +18,8 @@ def script (j : Json) : Except String (List Instr) := do (← j.getArr?).toList.
 def reqDef (j : Json) : Except String ReqDef := do
   let o ← j.getObjVal? "op"
   let op ← match ← (← o.getArrVal? 0).getStr? with
-    | "put" => pure <| Op.put (← nat o 1) (← nat o 2) | "add" => pure <| Op.add (← nat o 1) (← nat o 2)
-    | "get" => pure <| Op.get (← nat o 1) | "delete" => pure <| Op.delete (← nat o 1)
+    | "put" => pure <| Small.Op.put (← nat o 1) (← nat o 2) | "add" => pure <| Small.Op.add (← nat o 1) (← nat o 2)
+    | "get" => pure <| Small.Op.get (← nat o 1) | "delete" => pure <| Small.Op.delete (← nat o 1)
     | s => throw s!"operation {s}"
   return { tx := ← j.getObjValAs? Nat "tx", store := ← j.getObjValAs? Nat "store", op,
            onSuccess := ← script (← j.getObjVal? "onsuccess"), onError := ← script (← j.getObjVal? "onerror") }

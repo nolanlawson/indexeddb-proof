@@ -4,6 +4,7 @@ import Idb.Proofs.CommitIsFinal
 Needs only `cleanupOnlyActive`: without it an aborted transaction can come back to life after others were allowed to
 start. -/
 namespace Idb.Tx
+variable [Backend]
 
 def compatible (p : Prog) (s t : Nat) : Bool :=
   match p.txs[s]?, p.txs[t]? with
@@ -25,6 +26,7 @@ theorem clear_of_canStart {p w x} (hn : w.ids.Nodup) (h : canStart p w x = true)
   simp only [Bool.or_eq_true, decide_eq_true_eq] at h
   exact h
 
+omit [Backend] in
 theorem not_mem_takeWhile {l : List Nat} {t} : t ∉ l.takeWhile (· ≠ t) := by
   induction l with
   | nil => simp
@@ -73,6 +75,7 @@ theorem queued_clear {p o stores w} (ho : o.cleanupOnlyActive = true) (hr : Reac
       · exact ih t x hx h
       · exact tx_id hx ▸ clear_of_canStart hi.nodup h
 
+omit [Backend] in
 /-- Of two transactions, one was created first. -/
 theorem order_total {l : List Nat} {s t : Nat} (hs : s ∈ l) (ht : t ∈ l) (h : s ≠ t) :
     s ∈ l.takeWhile (· ≠ t) ∨ t ∈ l.takeWhile (· ≠ s) := by

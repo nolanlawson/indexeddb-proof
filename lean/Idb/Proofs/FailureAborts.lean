@@ -4,6 +4,7 @@ import Idb.Proofs.Invariant
 Needs only `failureDooms`. Remarkably it holds without the other two, although then a transaction can come back from
 `committing` or get two endings: a doomed transaction still never completes. -/
 namespace Idb.Tx
+variable [Backend]
 
 /-- Doomed, and no complete event queued or logged. Nothing leaves this state. -/
 def Condemned (x : Tx) (T : List Task) (L : List Ev) : Prop :=

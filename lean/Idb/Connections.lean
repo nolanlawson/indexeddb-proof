@@ -300,7 +300,7 @@ def afterUpgradeNeeded (o : Opts) (s : State) (t : Nat) (threw : Bool) : State :
   let s := s.setInfo t ({ · with fired := true })
   if s.stateOf t ≠ .active then s else
   let s := s.lift (·.setTx t ({ · with st := .inactive }))
-  if threw then s.lift (Tx.abortTx · t (some .abort)) else s
+  if threw then s.lift (Tx.abortTx o.tx · t (some .abort)) else s
 
 /-- `databases()`: those with version 0 are left out. -/
 def list (o : Opts) (s : State) : List (Name × Nat) :=

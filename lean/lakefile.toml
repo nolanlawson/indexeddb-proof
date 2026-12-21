@@ -13,3 +13,7 @@ root = "DataOracle"
 # The IndexedDB that Node loads (see ../node), with Idb.Connections.
 [[lean_lib]]
 name = "Engine"
+
+[[lean_exe]]
+name = "joinedOracle"
+root = "JoinedOracle"

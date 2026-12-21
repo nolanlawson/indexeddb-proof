@@ -3,6 +3,7 @@ import Idb.Proofs.Invariant
 
 Needs `cleanupOnlyActive` and `throwTerminates`. `prose` and `failureDooms` do not matter. -/
 namespace Idb.Tx
+variable [Backend]
 
 theorem oneEnding {o : Opts} (h1 : o.cleanupOnlyActive = true) (h2 : o.throwTerminates = true) : OneEnding o := by
   intro p stores w t hr

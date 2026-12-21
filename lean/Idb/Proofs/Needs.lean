@@ -26,12 +26,12 @@ theorem nothingStuck_iff (o : Opts) : NothingStuck o ↔ o.prose = true ∧ o.cl
 theorem exclusive_iff (o : Opts) : Exclusive o ↔ o.cleanupOnlyActive = true :=
   ⟨fun h => by simpa using fun e => not_exclusive e h, exclusive⟩
 
-theorem onlyOwnWrites_iff (o : Opts) : OnlyOwnWrites o ↔ o.cleanupOnlyActive = true :=
-  ⟨fun h => by simpa using fun e => not_onlyOwnWrites e h, onlyOwnWrites⟩
+theorem onlyOwnWrites_iff (o : Opts) (hu : o.undoLog = false) : OnlyOwnWrites o ↔ o.cleanupOnlyActive = true :=
+  ⟨fun h => by simpa using fun e => not_onlyOwnWrites e hu h, onlyOwnWrites hu⟩
 
-/-- No option matters. -/
-theorem abortRestores_always : ∀ o, AbortRestores o ∧ AbortRestoresFromStart o :=
-  fun o => ⟨abortRestores o, abortRestoresFromStart o⟩
+/-- No amendment matters. -/
+theorem abortRestores_always : ∀ o : Opts, o.undoLog = false → AbortRestores o ∧ AbortRestoresFromStart o :=
+  fun _ h => ⟨abortRestores h, abortRestoresFromStart h⟩
 
 /-! ## `AbortRestores` is not empty -/
 

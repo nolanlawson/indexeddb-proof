@@ -3,6 +3,7 @@ import Idb.Proofs.Invariant
 
 Needs only `cleanupOnlyActive`. -/
 namespace Idb.Tx
+variable [Backend]
 
 def Tx.over (x : Tx) : Prop := x.st = .committing ∨ x.st = .finished
 

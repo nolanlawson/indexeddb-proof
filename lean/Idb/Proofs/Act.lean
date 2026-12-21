@@ -5,6 +5,7 @@ import Idb.Proofs.View
 `TxOk` is the inductive invariant for one transaction. It holds under every choice of options: clauses that need an
 amendment say so. That `next` really is made of `Act`s is proved in `Invariant.lean`. -/
 namespace Idb.Tx
+variable [Backend]
 
 def Task.isEnd : Task → Bool | .complete _ | .abortEvent .. => true | _ => false
 
@@ -21,7 +22,9 @@ def Tx.cleaned (o : Opts) (x : Tx) : Tx :=
     { x with cleanup := false, st := if o.cleanupOnlyActive && x.st ≠ .active then x.st else .inactive }
   else x
 
-def Tx.executed (x : Tx) (r : Nat) (res : Res) : Tx := { x with
+/-- `j` is what is remembered for undoing. -/
+def Tx.executed (x : Tx) (r : Nat) (res : Res) (j : Nat × Backend.Change) : Tx := { x with
+  journal := j :: x.journal, ran := x.ran ++ [(r, res)]
   doomed := x.doomed <|> (if x.st = .committing then res.error else none)
   reqs := x.reqs.map fun q => if q.id = r then { q with result := some res } else q }
 
@@ -35,18 +38,18 @@ inductive Act (p : Prog) (o : Opts) (C : Prop) (S S' : Stores) (x : Tx) : List T
   | same {T L} : Act p o C S S' x T L x T L
   | place {T L} (r d td) : x.st = .active → p.reqs[r]? = some d → d.tx = x.id → p.txs[x.id]? = some td →
       Act p o C S S' x T L { x with reqs := x.reqs ++ [{ id := r }] } T L
-  | commit {T L} : x.st = .active ∨ (x.st = .inactive ∧ x.reqs = []) → Act p o C S S' x T L (x.committed o) T L
+  | commit {T L} (e : Option Err) : (e.isSome → x.started = true) → x.st = .active ∨ (x.st = .inactive ∧ x.reqs = [] ∧ e = none) → Act p o C S S' x T L (x.committed o e) T L
   | deactivate {T L} : x.st = .active → x.cleanup = false → Act p o C S S' x T L { x with st := .inactive } T L
   /-- by script, by a handler that threw, by an error nobody prevented, or by a request that failed too late -/
   | abort {T L} (e) : x.st = .active ∨ x.st = .inactive ∨
         (x.st = .committing ∧ x.started = true ∧ ∃ q ∈ x.reqs, q.result = none) →
-      S' = restore x.before S → Act p o C S S' x T L x.aborted (abortTasks T x.id e) L
+      S' = undone o x S → Act p o C S S' x T L x.aborted (abortTasks T x.id e) L
   /-- a doomed transaction aborts instead of completing -/
-  | landAbort {T L} (e) : 0 < x.commits → x.doomed.isSome → x.st ≠ .finished → S' = restore x.before S →
+  | landAbort {T L} (e) : 0 < x.commits → x.doomed.isSome → x.st ≠ .finished → S' = undone o x S →
       Act p o C S S' x T L { x with commits := x.commits - 1 }.aborted (abortTasks T x.id e) L
   /-- the missing `return` in "fire a success event" -/
   | abortCommit {T L} (e) : x.st = .active → x.cleanup = false → x.reqs = [] → o.throwTerminates = false →
-      S' = restore x.before S → Act p o C S S' x T L (x.aborted.committed o) (abortTasks T x.id e) L
+      S' = undone o x S → Act p o C S S' x T L (x.aborted.committed o none) (abortTasks T x.id e) L
   | cleanup {T L} : Act p o C S S' x T L (x.cleaned o) T L
   | queueStart {T L} : C → x.startQueued = false → x.st ≠ .finished →
       Act p o C S S' x T L { x with startQueued := true } (T ++ [.start x.id]) L
@@ -58,10 +61,10 @@ inductive Act (p : Prog) (o : Opts) (C : Prop) (S S' : Stores) (x : Tx) : List T
   | complete {T L} : x.cleanup = false →
       Act p o C S S' x (.complete x.id :: T) L { x with st := .finished } T (.complete x.id :: L)
   | abortEvent {T L} (e) : x.cleanup = false → Act p o C S S' x (.abortEvent x.id e :: T) L x T (.aborted x.id e :: L)
-  | execute {T L} (r res) : x.started = true → x.st ≠ .finished → (∃ q ∈ x.reqs, q.id = r ∧ q.result = none) →
-      Act p o C S S' x T L (x.executed r res) (T ++ [.deliver x.id r res]) L
+  | execute {T L} (r res j) : x.started = true → x.st ≠ .finished → (∃ q ∈ x.reqs, q.id = r ∧ q.result = none) →
+      Act p o C S S' x T L (x.executed r res j) (T ++ [.deliver x.id r res]) L
   | landComplete {T L} : 0 < x.commits → x.st = .committing → x.doomed = none → (∀ q ∈ x.reqs, q.result.isSome) →
-      Act p o C S S' x T L { x with commits := x.commits - 1, before := [] } (T ++ [.complete x.id]) L
+      Act p o C S S' x T L { x with commits := x.commits - 1, before := [], journal := [] } (T ++ [.complete x.id]) L
   /-- a leftover run of "commit a transaction" that finds the transaction not committing -/
   | landNothing {T L} : 0 < x.commits → x.st ≠ .committing → Act p o C S S' x T L { x with commits := x.commits - 1 } T L
 
@@ -123,7 +126,7 @@ theorem firstError_none {rs : List Req} (h : ∀ q ∈ rs, q.result = none) : fi
 
 theorem firstError_some {rs : List Req} {q e} (hq : q ∈ rs) (h : q.result = some (.err e)) :
     (firstError rs).isSome := by
-  simp only [firstError, List.findSome?_isSome_iff]; exact ⟨q, hq, by simp [h, Res.error]⟩
+  simp only [firstError, List.findSome?_isSome_iff]; exact ⟨q, hq, by simp [h, Result.error]⟩
 
 theorem TxOk.new (p o t) : TxOk p o { id := t } [] [] := by constructor <;> simp
 
@@ -134,25 +137,25 @@ theorem TxOk.act {p o C S S' x T L x' T' L'} (h : TxOk p o x T L) (a : Act p o C
   cases a with
   | same => constructor <;> assumption
   | place r d td => constructor <;> grind
-  | commit =>
-    have := @firstError_none x.reqs
-    have := @firstError_some x.reqs
+  | commit e =>
+    have := @firstError_none _ x.reqs
+    have := @firstError_some _ x.reqs
     constructor <;> simp only [Tx.committed] <;> grind
   | deactivate => constructor <;> grind
   | cleanup => simp only [Tx.cleaned]; split <;> constructor <;> grind
   | abort e hs | landAbort e hc hd hs =>
-    have a1 := @complete_abortTasks x.id T e
-    have a2 := @deliver_abortTasks x.id T e
-    have a3 := @start_abortTasks x.id T e
-    have a4 := @isEnd_abortTasks x.id T e
-    have a5 := @order_abortTasks x.id T e
+    have a1 := @complete_abortTasks _ x.id T e
+    have a2 := @deliver_abortTasks _ x.id T e
+    have a3 := @start_abortTasks _ x.id T e
+    have a4 := @isEnd_abortTasks _ x.id T e
+    have a5 := @order_abortTasks _ x.id T e
     simp only [Tx.aborted]
     constructor <;> simp only [List.mem_map] <;> grind
   | abortCommit e =>
-    have a1 := @complete_abortTasks x.id T e
-    have a2 := @deliver_abortTasks x.id T e
-    have a3 := @start_abortTasks x.id T e
-    have a5 := @order_abortTasks x.id T e
+    have a1 := @complete_abortTasks _ x.id T e
+    have a2 := @deliver_abortTasks _ x.id T e
+    have a3 := @start_abortTasks _ x.id T e
+    have a5 := @order_abortTasks _ x.id T e
     simp only [Tx.aborted, Tx.committed]
     constructor <;> simp only [List.mem_map] <;> grind [firstError]
   | queueStart => constructor <;> simp [List.pairwise_append, List.countP_append, -List.countP_eq_zero, -Nat.add_eq_zero_iff] <;> grind
@@ -165,9 +168,9 @@ theorem TxOk.act {p o C S S' x T L x' T' L'} (h : TxOk p o x T L) (a : Act p o C
       simp_all [List.countP_cons, -List.countP_eq_zero, -Nat.add_eq_zero_iff] <;> grind
   | deliver r res | abortEvent e =>
     constructor <;> simp_all [Tx.delivered, List.countP_cons, -List.countP_eq_zero, -Nat.add_eq_zero_iff] <;> grind
-  | execute r res =>
+  | execute r res j =>
     constructor <;> simp [List.pairwise_append, List.countP_append, Tx.executed, -List.countP_eq_zero, -Nat.add_eq_zero_iff] <;>
-      grind [Res.error]
+      grind [Result.error]
   | landComplete =>
     have : x.cleanup = true → x.reqs = [] := fun hc => by
       rw [List.eq_nil_iff_forall_not_mem]; intro q hq

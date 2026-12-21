@@ -3,6 +3,7 @@ import Idb.Proofs.Act
 
 `good_next` shows that a step does one `Act` to each transaction; `Inv` collects what follows by induction. -/
 namespace Idb.Tx
+variable [Backend]
 
 /-- The main thread is idle, or it runs a script, then the cleanup steps, then maybe the end of an event. -/
 inductive Shape : List Step → Prop
@@ -62,6 +63,7 @@ theorem Good.one {p o w w'} (h : Inv p o w) {t x x' T' L'} (hx : w.tx t = some x
   · subst e; cases hx.symm.trans hy; refine ⟨x', by simp [tx], main', ?_⟩; simpa [tasks, log] using act
   · refine ⟨y, by simp [tx, e, hy], main _ _ e hy, ?_⟩; simpa [tasks, log, e] using .same
 
+omit [Backend] in
 theorem ite_same' {α} {t' t : Nat} (f : Nat → α) : f t' = if t' = t then f t else f t' := by
   split <;> simp_all
 
@@ -73,11 +75,13 @@ theorem Good.none {p o w w'} (h : Inv p o w) (nodup : w'.ids = w.ids) (shape : S
   ⟨nodup ▸ h.nodup, shape, ⟨[], by simp [nodup]⟩, fun t' ht => ⟨tasks _, log _, .inl (by rw [tx, ht])⟩,
    fun t' x hx => ⟨x, by rw [tx, hx], main _ _ hx, by rw [tasks, log]; exact .same⟩⟩
 
+omit [Backend] in
 theorem skipScript_mem {main : List Step} {s} (hs : ∀ i, s ≠ .run i) : s ∈ skipScript main ↔ s ∈ main := by
   induction main with
   | nil => rfl
   | cons a l ih => cases a <;> simp [skipScript, ih, hs]
 
+omit [Backend] in
 theorem Shape.skip {main} (h : Shape main) : Shape (skipScript main) := by
   induction h with
   | run i _ _ ih => exact ih
@@ -154,7 +158,7 @@ theorem good_instr {p o w} (h : Inv p o w) {i main} (hm : w.main = .run i :: mai
     obtain ⟨c1, c2, c3, c4, c5, c6⟩ := commitTx_view o hx
     refine .one h hx c2 (c1 ▸ hs.1) c4 (fun _ => (congrArg _ c5).trans (ite_same' w.tasksOf))
       (fun _ => (congrArg _ c6).trans (ite_same' w.endingsOf)) (fun t' x _ hx => c1 ▸ hmain t' x hx) ?_
-      (.commit (.inl (by simpa using hst)))
+      (.commit _ (by simp [lateError]; grind) (.inl (by simpa using hst)))
     exact c1 ▸ (hmain _ _ hx).imp rfl id (by simp [Tx.committed]) (fun _ _ a => a)
   | abort t =>
     simp only [runInstr]
@@ -165,7 +169,7 @@ theorem good_instr {p o w} (h : Inv p o w) {i main} (hm : w.main = .run i :: mai
     · exact skip _ rfl rfl (fun _ => rfl) rfl
     rename_i hst
     cases tx_id hx
-    obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view none hx (by simp_all)
+    obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view o none hx (by simp_all)
     refine .one h hx c2 (c1 ▸ hs.1) c4 c5 (fun t' => (c6 t').trans (ite_same' w.endingsOf))
       (fun t' x _ hx => c1 ▸ hmain t' x hx) ?_
       (.abort none (by cases hs : x.st <;> simp_all) c3)
@@ -235,20 +239,20 @@ theorem good_after {p o w} (h : Inv p o w) {main t e} (hm : w.main = .after t e 
     (fun t' y ht hy => hother t' y (.inl ht) hy) ⟨by simp [x1, hc], by simp [x1]⟩ (.deactivate hst hc)
   have commit : Good p o w (commitTx o w1 x.id) := by
     obtain ⟨c1, c2, c3, c4, c5, c6⟩ := commitTx_view o hx1
-    exact .one h hx (c2.trans i1) (c1 ▸ .nil) (fun t' => (c4 t').trans (by rw [v1]; split <;> rfl)) (fun _ => (congrArg _ c5).trans (ite_same' w.tasksOf))
+    exact .one h hx (c2.trans i1) (c1 ▸ .nil) (fun t' => (c4 t').trans (by rw [v1, lateError_idle rfl]; split <;> rfl)) (fun _ => (congrArg _ c5).trans (ite_same' w.tasksOf))
       (fun _ => (congrArg _ c6).trans (ite_same' w.endingsOf)) (fun t' y ht hy => c1 ▸ hother t' y (.inl ht) hy)
-      (c1 ▸ ⟨by simp [Tx.committed, hc], by simp [Tx.committed]⟩) (.commit (x := x) (.inl hst))
-  have abort : ∀ e, Good p o w (abortTx w1 x.id e) := fun e => by
-    obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view e hx1 (by simp [x1])
+      (c1 ▸ ⟨by simp [Tx.committed, hc], by simp [Tx.committed]⟩) (.commit (x := x) none (by simp) (.inl hst))
+  have abort : ∀ e, Good p o w (abortTx o w1 x.id e) := fun e => by
+    obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view o e hx1 (by simp [x1])
     exact .one h hx (c2.trans i1) (c1 ▸ .nil) (fun t' => (c4 t').trans (by rw [v1]; split <;> rfl)) c5
       (fun t' => (c6 t').trans (ite_same' w.endingsOf)) (fun t' y ht hy => c1 ▸ hother t' y (.inl ht) hy)
       (c1 ▸ ⟨by simp [Tx.aborted, hc], by simp [Tx.aborted]⟩) (.abort (x := x) e (.inl hst) c3)
-  have both : ∀ e, x.reqs = [] → o.throwTerminates = false → Good p o w (commitTx o (abortTx w1 x.id e) x.id) := fun e hr ho => by
-    obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view e hx1 (by simp [x1])
-    have hx2 : (abortTx w1 x.id e).tx x.id = some x1.aborted := by simp [c4]
+  have both : ∀ e, x.reqs = [] → o.throwTerminates = false → Good p o w (commitTx o (abortTx o w1 x.id e) x.id) := fun e hr ho => by
+    obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view o e hx1 (by simp [x1])
+    have hx2 : (abortTx o w1 x.id e).tx x.id = some x1.aborted := by simp [c4]
     obtain ⟨d1, d2, d3, d4, d5, d6⟩ := commitTx_view o hx2
     have d1 := d1.trans c1
-    exact .one h hx (d2.trans (c2.trans i1)) (d1 ▸ .nil) (fun t' => (d4 t').trans (by rw [c4, v1]; split <;> rfl))
+    exact .one h hx (d2.trans (c2.trans i1)) (d1 ▸ .nil) (fun t' => (d4 t').trans (by rw [c4, v1, lateError_idle c1]; split <;> rfl))
       (fun t' => (congrArg (List.filter _) d5).trans (c5 t'))
       (fun t' => (congrArg (List.filter _) d6).trans ((c6 t').trans (ite_same' w.endingsOf)))
       (fun t' y ht hy => d1 ▸ hother t' y (.inl ht) hy)
@@ -356,16 +360,17 @@ theorem good_task {p o w} (h : Inv p o w) (hm : w.main = []) {a tasks} (ht : w.t
 
 /-- The world after a request was processed. -/
 def executedWorld (w : World) (x : Tx) (r : Nat) (d : ReqDef) : World :=
-  let (s, res) := perform d.op (getStore w.stores d.store)
-  (({ w with stores := setStore w.stores d.store s } : World).setTx x.id (·.executed r res)).queue [.deliver x.id r res]
+  let (s, res) := Backend.perform d.store d.op (getStore w.stores d.store)
+  (({ w with stores := setStore w.stores d.store s } : World).setTx x.id (·.executed r res (d.store, Backend.diff (getStore w.stores d.store) s))).queue [.deliver x.id r res]
 
+omit [Backend] in
 theorem guard_some {c : Prop} [Decidable c] {u} : (guard c : Option Unit) = some u ↔ c := by
   by_cases h : c <;> simp [guard, h, failure]
 
 /-- `execute`, without the monad. -/
 theorem execute_cases {p o w x w'} (h : execute p o w x = some w') :
     x.started = true ∧ x.st ≠ .finished ∧ ∃ q ∈ x.reqs, q.result = none ∧ ∃ d, p.reqs[q.id]? = some d ∧
-      ((x.st = .committing ∧ ∃ e, w' = abortTx w x.id (some e)) ∨ w' = executedWorld w x q.id d) := by
+      ((x.st = .committing ∧ ∃ e, w' = abortTx o w x.id (some e)) ∨ w' = executedWorld w x q.id d) := by
   simp only [execute, bind, Option.bind_eq_some_iff, guard_some] at h
   obtain ⟨_, hg, q, hq, d, hd, h⟩ := h
   have hg : x.started = true ∧ x.st ≠ .finished := by simpa using hg
@@ -386,12 +391,12 @@ theorem execute_enabled {p o w x} (h1 : x.started = true) (h2 : x.st ≠ .finish
     split <;> rfl
 
 /-- `land`, without the monad. -/
-theorem land_cases {w : World} {x w'} (h : land w x = some w') :
+theorem land_cases {w : World} {x w'} {o : Opts} (h : land o w x = some w') :
     0 < x.commits ∧ (∀ q ∈ x.reqs, q.result.isSome) ∧
     let w1 := w.setTx x.id fun x => { x with commits := x.commits - 1 }
-    ((x.doomed.isSome ∧ x.reqs = [] ∧ w.main = [] ∧ w' = abortTx w1 x.id x.doomed) ∨
+    ((x.doomed.isSome ∧ x.reqs = [] ∧ w.main = [] ∧ w' = abortTx o w1 x.id x.doomed) ∨
      (x.doomed = none ∧ x.st = .committing ∧
-        w' = (w1.setTx x.id fun x => { x with before := [] }).queue [.complete x.id]) ∨
+        w' = (w1.setTx x.id fun x => { x with before := [], journal := [] }).queue [.complete x.id]) ∨
      (x.doomed = none ∧ x.st ≠ .committing ∧ w' = w1)) := by
   simp only [land, bind, Option.bind_eq_some_iff, guard_some] at h
   obtain ⟨_, hg, h⟩ := h
@@ -411,7 +416,7 @@ inductive Background (p : Prog) (o : Opts) (w : World) (x : Tx) : World → Prop
   | queueStart : x.startQueued = false → x.st ≠ .finished → canStart p w x = true →
       Background p o w x ((w.setTx x.id fun x => { x with startQueued := true }).queue [.start x.id])
   | execute {w'} : execute p o w x = some w' → Background p o w x w'
-  | land {w'} : land w x = some w' → Background p o w x w'
+  | land {w'} : land o w x = some w' → Background p o w x w'
   | prose : o.prose = true → x.started = true → x.st = .inactive → x.reqs = [] → w.main = [] →
       Background p o w x (commitTx o w x.id)
 
@@ -468,14 +473,14 @@ theorem good_background {p o w x w'} (h : Inv p o w) (hx : w.tx x.id = some x) (
       (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.queueStart h3 h1 h2)
   | execute he =>
     obtain ⟨h1, h2, q, hq1, hq2, d, hd, ⟨hs, e, rfl⟩ | rfl⟩ := execute_cases he
-    · obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view (some e) hx h2
+    · obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view o (some e) hx h2
       exact .one h hx c2 (c1 ▸ h.shape) c4 c5 (fun t' => (c6 t').trans (ite_same' w.endingsOf))
         (c1 ▸ hother) (c1 ▸ hmain.imp rfl id (by simp [Tx.aborted]) (fun _ _ a => a))
         (.abort _ (.inr (.inr ⟨hs, h1, q, hq1, hq2⟩)) c3)
     · exact .one h hx (by exact ids_setTx (w := { w with stores := _ }) (by intro _; rfl)) h.shape
         (fun _ => tx_setTx_some (w := { w with stores := _ }) hx (by intro _; rfl))
         (hq _ (by simp [Task.about]) (by simp [Task.about])) (fun _ => ite_same' w.endingsOf) hother
-        (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.execute _ _ h1 h2 ⟨q, hq1, rfl, hq2⟩)
+        (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.execute _ _ _ h1 h2 ⟨q, hq1, rfl, hq2⟩)
   | land hl =>
     obtain ⟨h1, h2, ⟨hd, hr, hm, rfl⟩ | ⟨hd, hs, rfl⟩ | ⟨hd, hs, rfl⟩⟩ := land_cases hl
     all_goals
@@ -483,12 +488,12 @@ theorem good_background {p o w x w'} (h : Inv p o w) (hx : w.tx x.id = some x) (
       have hx1 := (v1 x.id).trans (ite_eq_left rfl)
       have i1 : (w.setTx x.id fun x => { x with commits := x.commits - 1 }).ids = w.ids := ids_setTx (by intro _; rfl)
     · by_cases hf : x.st = .finished
-      · have : abortTx (w.setTx x.id fun x => { x with commits := x.commits - 1 }) x.id x.doomed =
+      · have : abortTx o (w.setTx x.id fun x => { x with commits := x.commits - 1 }) x.id x.doomed =
           (w.setTx x.id fun x => { x with commits := x.commits - 1 }) := by simp only [abortTx, hx1, hf, ite_true]
         rw [this]
         exact .one h hx i1 h.shape v1 (fun _ => ite_same' w.tasksOf) (fun _ => ite_same' w.endingsOf) hother
           (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.landNothing h1 (by simp [hf]))
-      · obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view x.doomed hx1 hf
+      · obtain ⟨c1, c2, c3, c4, c5, c6⟩ := abortTx_view o x.doomed hx1 hf
         exact .one h hx (c2.trans i1) (c1 ▸ h.shape) (fun t' => (c4 t').trans (by rw [v1]; split <;> rfl)) c5
           (fun t' => (c6 t').trans (ite_same' w.endingsOf))
           (c1 ▸ hother) (c1 ▸ hmain.imp rfl id (by simp [Tx.aborted]) (fun _ _ a => a))
@@ -497,14 +502,14 @@ theorem good_background {p o w x w'} (h : Inv p o w) (hx : w.tx x.id = some x) (
         (fun t' => (tx_setTx_some hx1 (by intro _; rfl)).trans (by rw [v1]; split <;> rfl))
         (hq _ (by simp [Task.about]) (by simp [Task.about])) (fun _ => ite_same' w.endingsOf) hother
         (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.landComplete h1 hs hd h2)
-        (x' := { x with commits := x.commits - 1, before := [] })
+        (x' := { x with commits := x.commits - 1, before := [], journal := [] })
     · exact .one h hx i1 h.shape v1 (fun _ => ite_same' w.tasksOf) (fun _ => ite_same' w.endingsOf) hother
           (hmain.imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)) (.landNothing h1 hs)
-  | prose _ h1 h2 h3 _ =>
+  | prose _ h1 h2 h3 h4 =>
     obtain ⟨c1, c2, c3, c4, c5, c6⟩ := commitTx_view o hx
     exact .one h hx c2 (c1 ▸ h.shape) c4 (fun _ => (congrArg _ c5).trans (ite_same' w.tasksOf))
       (fun _ => (congrArg _ c6).trans (ite_same' w.endingsOf)) (c1 ▸ hother)
-      (c1 ▸ hmain.imp rfl id (by simp [Tx.committed]) (fun _ _ a => a)) (.commit (.inr ⟨h2, h3⟩))
+      (c1 ▸ hmain.imp rfl id (by simp [Tx.committed]) (fun _ _ a => a)) (.commit _ (by simp [lateError]; grind) (.inr ⟨h2, h3, lateError_idle h4⟩))
 
 theorem good_next {p o w w'} (h : Inv p o w) (hw : w' ∈ next p o w) : Good p o w w' := by
   rcases next_cases.1 hw with ⟨s, main, hm, rfl⟩ | ⟨hm, a, tasks, ht, rfl⟩ | ⟨x, hx, hb⟩

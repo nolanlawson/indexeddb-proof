@@ -9,7 +9,7 @@ In the paths, 0 mostly means that the main thread or the next task runs, and the
 namespace Idb.Tx.Counterexamples
 
 /-- One empty store. All transactions are read/write on it. -/
-def oneStore : Stores := [(0, [])]
+def oneStore : Stores := [(0, ([] : Small.Store))]
 def writer : TxDef := { scope := [0], rw := true }
 
 /-! ## `throwTerminates` -/
@@ -24,10 +24,10 @@ def throwing : Prog where
 theorem abort_then_complete (o : Opts) (h : o.throwTerminates = false) :
     ∃ w, Reachable throwing o oneStore w ∧
       w.log = [.complete 0, .aborted 0 (some .abort), .success 0 .ok] ∧ w.stores = [(0, [])] := by
-  obtain ⟨a, b, c, d⟩ := o; cases h
-  have : (run throwing ⟨a, b, false, d⟩ (init throwing oneStore) (List.replicate 13 0)).any (fun w =>
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h
+  have : (run throwing ⟨a, b, false, d, e, f⟩ (init throwing oneStore) (List.replicate 13 0)).any (fun w =>
       w.log = [.complete 0, .aborted 0 (some .abort), .success 0 .ok] ∧ w.stores = [(0, [])]) = true := by
-    cases a <;> cases b <;> cases d <;> decide
+    cases a <;> cases b <;> cases d <;> cases e <;> cases f <;> decide
   obtain ⟨w, h1, h2⟩ := run_any this
   exact ⟨w, .later .init h1, by simpa using h2⟩
 
@@ -46,10 +46,10 @@ def committingTwice : Prog where
 
 theorem complete_twice (o : Opts) (h : o.cleanupOnlyActive = false) :
     ∃ w, Reachable committingTwice o oneStore w ∧ w.log = [.complete 0, .complete 0, .success 0 .ok] := by
-  obtain ⟨a, b, c, d⟩ := o; cases h
-  have : (run committingTwice ⟨a, false, c, d⟩ (init committingTwice oneStore) [0,0,0,0,0,0,0,0,0,0,0,0,1,0,0]).any
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h
+  have : (run committingTwice ⟨a, false, c, d, e, f⟩ (init committingTwice oneStore) [0,0,0,0,0,0,0,0,0,0,0,0,1,0,0]).any
       (fun w => w.log = [.complete 0, .complete 0, .success 0 .ok]) = true := by
-    cases a <;> cases c <;> cases d <;> decide
+    cases a <;> cases c <;> cases d <;> cases e <;> cases f <;> decide
   obtain ⟨w, h1, h2⟩ := run_any this
   exact ⟨w, .later .init h1, by simpa using h2⟩
 
@@ -62,11 +62,11 @@ theorem not_oneEnding_of_cleanup {o : Opts} (h : o.cleanupOnlyActive = false) : 
 def committing : Prog := { txs := [writer], reqs := [], main := [.openTx 0, .commit 0] }
 
 theorem not_commitIsFinal {o : Opts} (h : o.cleanupOnlyActive = false) : ¬ CommitIsFinal o := fun hn => by
-  obtain ⟨a, b, c, d⟩ := o; cases h
-  have h1 : (run committing ⟨a, false, c, d⟩ (init committing oneStore) [0, 0]).any (fun w =>
-      (w.tx 0).any (·.st = .committing) && (run committing ⟨a, false, c, d⟩ w [0]).any fun w' =>
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h
+  have h1 : (run committing ⟨a, false, c, d, e, f⟩ (init committing oneStore) [0, 0]).any (fun w =>
+      (w.tx 0).any (·.st = .committing) && (run committing ⟨a, false, c, d, e, f⟩ w [0]).any fun w' =>
         (w'.tx 0).any (·.st = .inactive)) = true := by
-    cases a <;> cases c <;> cases d <;> decide
+    cases a <;> cases c <;> cases d <;> cases e <;> cases f <;> decide
   obtain ⟨w, l1, h2⟩ := run_any h1
   rw [Bool.and_eq_true] at h2
   obtain ⟨w', l2, h3⟩ := run_any h2.2
@@ -90,18 +90,18 @@ theorem stuck {p o} (is) (h : (run p o (init p oneStore) is).any (fun w =>
   exact h2 (hn _ _ w x (.later .init l) h1 hx)
 
 theorem not_nothingStuck_of_cleanup {o : Opts} (h : o.cleanupOnlyActive = false) : ¬ NothingStuck o := by
-  obtain ⟨a, b, c, d⟩ := o; cases h
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h
   apply stuck (p := abortedWithRequest) (List.replicate 9 0)
-  cases a <;> cases c <;> cases d <;> decide
+  cases a <;> cases c <;> cases d <;> cases e <;> cases f <;> decide
 
 /-- `a = db.transaction(); a.abort(); b = db.transaction()`. The cleanup steps bring `a` back after `b` may start. -/
 def resurrected : Prog := { txs := [writer, writer], reqs := [], main := [.openTx 0, .abort 0, .openTx 1] }
 
 theorem not_exclusive {o : Opts} (h : o.cleanupOnlyActive = false) : ¬ Exclusive o := fun hn => by
-  obtain ⟨a, b, c, d⟩ := o; cases h
-  have h1 : (run resurrected ⟨a, false, c, d⟩ (init resurrected oneStore) [0,0,0,1,0,0,0,0,0]).any (fun w =>
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h
+  have h1 : (run resurrected ⟨a, false, c, d, e, f⟩ (init resurrected oneStore) [0,0,0,1,0,0,0,0,0]).any (fun w =>
       (w.tx 0).any (fun x => x.started && x.st ≠ .finished) && (w.tx 1).any (fun x => x.started && x.st ≠ .finished)) = true := by
-    cases a <;> cases c <;> cases d <;> decide
+    cases a <;> cases c <;> cases d <;> cases e <;> cases f <;> decide
   obtain ⟨w, l, h2⟩ := run_any h1
   rw [Bool.and_eq_true] at h2
   obtain ⟨x, hx, hs⟩ := any_some h2.1
@@ -122,12 +122,12 @@ def abortingTwice : Prog where
 the position of `b`'s. -/
 def untilSecondAbort (prose : Bool) : List Nat := [0,0,0,0,1,0,0,0,0,0, if prose then 1 else 0, 0]
 
-theorem not_onlyOwnWrites {o : Opts} (h : o.cleanupOnlyActive = false) : ¬ OnlyOwnWrites o := fun hn => by
-  obtain ⟨a, b, c, d⟩ := o; cases h
-  have h1 : (run abortingTwice ⟨a, false, c, d⟩ (init abortingTwice oneStore) (untilSecondAbort a)).any (fun w =>
+theorem not_onlyOwnWrites {o : Opts} (h : o.cleanupOnlyActive = false) (hu : o.undoLog = false) : ¬ OnlyOwnWrites o := fun hn => by
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h; cases hu
+  have h1 : (run abortingTwice ⟨a, false, c, d, e, false⟩ (init abortingTwice oneStore) (untilSecondAbort a)).any (fun w =>
       (w.tx 1).any (fun x => x.started && x.st ≠ .finished) &&
-      (next abortingTwice ⟨a, false, c, d⟩ w).any fun w' => getStore w'.stores 0 ≠ getStore w.stores 0 && w'.tx 1 = w.tx 1) = true := by
-    cases a <;> cases c <;> cases d <;> decide
+      (next abortingTwice ⟨a, false, c, d, e, false⟩ w).any fun w' => getStore w'.stores 0 ≠ getStore w.stores 0 && w'.tx 1 = w.tx 1) = true := by
+    cases a <;> cases c <;> cases d <;> cases e <;> decide
   obtain ⟨w, l, h2⟩ := run_any h1
   rw [Bool.and_eq_true, List.any_eq_true] at h2
   obtain ⟨x, hx, hs⟩ := any_some h2.1
@@ -143,14 +143,14 @@ theorem not_onlyOwnWrites {o : Opts} (h : o.cleanupOnlyActive = false) : ¬ Only
 The two abort events follow from the spec's text. The lost write follows only from how the model undoes changes, by
 writing back a snapshot: the spec says "the changes made by the transaction are reverted", and `a` made none. The two
 agree as long as `Exclusive` and `OnlyOwnWrites` hold, which is what the amendment buys. -/
-theorem second_abort (o : Opts) (h : o.cleanupOnlyActive = false) :
+theorem second_abort (o : Opts) (h : o.cleanupOnlyActive = false) (hu : o.undoLog = false) :
     ∃ w, Reachable abortingTwice o oneStore w ∧ next abortingTwice o w = [] ∧
       w.log = [.complete 1, .aborted 0 none, .success 0 .ok, .aborted 0 none] ∧ w.stores = [(0, [])] := by
-  obtain ⟨a, b, c, d⟩ := o; cases h
-  have : (run abortingTwice ⟨a, false, c, d⟩ (init abortingTwice oneStore) (untilSecondAbort a ++ List.replicate 6 0)).any
-      (fun w => (next abortingTwice ⟨a, false, c, d⟩ w).isEmpty &&
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h; cases hu
+  have : (run abortingTwice ⟨a, false, c, d, e, false⟩ (init abortingTwice oneStore) (untilSecondAbort a ++ List.replicate 6 0)).any
+      (fun w => (next abortingTwice ⟨a, false, c, d, e, false⟩ w).isEmpty &&
         w.log = [.complete 1, .aborted 0 none, .success 0 .ok, .aborted 0 none] && w.stores = [(0, [])]) = true := by
-    cases a <;> cases c <;> cases d <;> decide
+    cases a <;> cases c <;> cases d <;> cases e <;> decide
   obtain ⟨w, l, h⟩ := run_any this
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff] at h
   exact ⟨w, .later .init l, h.1.1, h.1.2, h.2⟩
@@ -169,12 +169,12 @@ theorem complete_after_failure (o : Opts) (h : o.failureDooms = false) :
     ∃ w w' x q, Reachable failingBeforeCommit o oneStore w ∧ w.tx 0 = some x ∧ x.st = .committing ∧ q ∈ x.reqs ∧
       q.result = some (.err .constraint) ∧ Later failingBeforeCommit o w w' ∧
       w'.log = [.complete 0, .error 1 .constraint, .success 0 .ok] ∧ w'.stores = [(0, [(1, 1)])] := by
-  obtain ⟨a, b, c, d⟩ := o; cases h
-  have : (run failingBeforeCommit ⟨a, b, c, false⟩ (init failingBeforeCommit oneStore) [0,0,0,0,0,0,0,0,1,0]).any (fun w =>
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h
+  have : (run failingBeforeCommit ⟨a, b, c, false, e, f⟩ (init failingBeforeCommit oneStore) [0,0,0,0,0,0,0,0,1,0]).any (fun w =>
       (w.tx 0).any (fun x => x.st = .committing && x.reqs.any (·.result = some (.err .constraint))) &&
-      (run failingBeforeCommit ⟨a, b, c, false⟩ w [0,0,0,0,0,0,0]).any fun w' =>
+      (run failingBeforeCommit ⟨a, b, c, false, e, f⟩ w [0,0,0,0,0,0,0]).any fun w' =>
         w'.log = [.complete 0, .error 1 .constraint, .success 0 .ok] ∧ w'.stores = [(0, [(1, 1)])]) = true := by
-    cases a <;> cases b <;> cases c <;> decide
+    cases a <;> cases b <;> cases c <;> cases e <;> cases f <;> decide
   obtain ⟨w, l, h⟩ := run_any this
   rw [Bool.and_eq_true] at h
   obtain ⟨x, hx, hs⟩ := any_some h.1
@@ -193,9 +193,9 @@ theorem not_failureAborts {o : Opts} (h : o.failureDooms = false) : ¬ FailureAb
 def empty : Prog := { txs := [writer], reqs := [], main := [.openTx 0] }
 
 theorem not_nothingStuck_of_prose {o : Opts} (h : o.prose = false) : ¬ NothingStuck o := by
-  obtain ⟨a, b, c, d⟩ := o; cases h
+  obtain ⟨a, b, c, d, e, f⟩ := o; cases h
   apply stuck (p := empty) (List.replicate 4 0)
-  cases b <;> cases c <;> cases d <;> decide
+  cases b <;> cases c <;> cases d <;> cases e <;> cases f <;> decide
 
 /-! ## The literal spec -/
 
@@ -205,7 +205,7 @@ theorem literal_not_failureAborts : ¬ FailureAborts literal := not_failureAbort
 theorem literal_not_commitIsFinal : ¬ CommitIsFinal literal := not_commitIsFinal rfl
 theorem literal_not_exclusive : ¬ Exclusive literal := not_exclusive rfl
 theorem literal_not_nothingStuck : ¬ NothingStuck literal := not_nothingStuck_of_cleanup rfl
-theorem literal_not_onlyOwnWrites : ¬ OnlyOwnWrites literal := not_onlyOwnWrites rfl
+theorem literal_not_onlyOwnWrites : ¬ OnlyOwnWrites literal := not_onlyOwnWrites rfl rfl
 theorem noProse_not_nothingStuck : ¬ NothingStuck { prose := false } := not_nothingStuck_of_prose rfl
 
 #print axioms literal_not_oneEnding

@@ -10,8 +10,92 @@ Reading choices:
 * Aborting a transaction also cancels the already queued success/error tasks of its requests.
 * Performing an operation and then checking whether the state is committing is one step. Nothing outside the
   transaction can see its data in between, and an abort in between would undo it.
-* The database task source is one FIFO queue. HTML's microtask checkpoint runs the cleanup steps after each callback. -/
+* The database task source is one FIFO queue. HTML's microtask checkpoint runs the cleanup steps after each callback.
+
+All of it is generic in what a store is and what the operations do: see `Backend`. The small stores at the end of the next
+section are the default, and `Idb/Joined.lean` puts in the real ones of `Idb/Data.lean`. -/
 namespace Idb.Tx
+
+inductive Err | constraint | abort | inactive | invalidState | readOnly
+  deriving Repr, DecidableEq, Hashable
+
+inductive Result (V : Type) | ok | value (v : V) | err (e : Err)
+  deriving Repr, DecidableEq, Hashable
+
+/-- What the transactions work on. `Change` is what has to be remembered about an operation to undo it. -/
+class Backend where
+  Store : Type
+  Op : Type
+  Val : Type
+  Change : Type
+  isRead : Op → Bool
+  /-- Perform an operation on store number `n`. If the result is an error, the store must be unchanged. -/
+  perform (n : Nat) : Op → Store → Store × Result Val
+  /-- What changed, from the first store to the second. -/
+  diff : Store → Store → Change
+  /-- Undo a change, whatever else has happened to the store in between. -/
+  revert : Change → Store → Store
+  [inhabited : Inhabited Store]
+  [decStore : DecidableEq Store] [decVal : DecidableEq Val] [decChange : DecidableEq Change]
+  [reprVal : Repr Val] [hashStore : Hashable Store] [hashVal : Hashable Val] [hashChange : Hashable Change]
+
+attribute [instance_reducible, instance] Backend.inhabited Backend.decStore Backend.decVal Backend.decChange
+  Backend.reprVal Backend.hashStore Backend.hashVal Backend.hashChange
+
+/-! ## The default stores: numbers with numbers as keys -/
+namespace Small
+
+inductive Op | put (k v : Nat) | add (k v : Nat) | get (k : Nat) | delete (k : Nat)
+  deriving Repr, DecidableEq, Hashable
+
+abbrev Store := List (Nat × Nat)   -- sorted by key
+
+def Store.lookup (k : Nat) : Store → Option Nat
+  | [] => none
+  | (k', v) :: s => if k = k' then some v else Store.lookup k s
+
+def Store.insert (k v : Nat) : Store → Store
+  | [] => [(k, v)]
+  | (k', v') :: s =>
+    if k < k' then (k, v) :: (k', v') :: s else if k = k' then (k, v) :: s else (k', v') :: Store.insert k v s
+
+def Store.erase (k : Nat) (s : Store) : Store := s.filter (·.1 ≠ k)
+
+def perform (op : Op) (s : Store) : Store × Result (Option Nat) :=
+  match op with
+  | .put k v => (Store.insert k v s, .ok)
+  | .add k v => if (Store.lookup k s).isSome then (s, .err .constraint) else (Store.insert k v s, .ok)
+  | .get k => (s, .value (Store.lookup k s))
+  | .delete k => (Store.erase k s, .ok)
+
+/-- The keys whose record changed, with the old value. -/
+def diff (old new : Store) : List (Nat × Option Nat) :=
+  ((old ++ new).map (·.1)).eraseDups.filterMap fun k =>
+    if Store.lookup k old = Store.lookup k new then none else some (k, Store.lookup k old)
+
+def revert (c : List (Nat × Option Nat)) (s : Store) : Store :=
+  c.foldl (fun s (k, v) => match v with | some v => Store.insert k v s | none => Store.erase k s) s
+
+end Small
+
+instance small : Backend where
+  Store := Small.Store
+  Op := Small.Op
+  Val := Option Nat
+  Change := List (Nat × Option Nat)
+  isRead := fun | .get _ => true | _ => false
+  perform _ := Small.perform
+  diff := Small.diff
+  revert := Small.revert
+
+section
+variable [Backend]
+
+abbrev Store := Backend.Store
+abbrev Op := Backend.Op
+abbrev Res := Result Backend.Val
+
+/-! ## Programs and worlds -/
 
 inductive Instr
   | openTx (t : Nat)       -- db.transaction(...)
@@ -22,16 +106,12 @@ inductive Instr
   | throw
   deriving Repr, DecidableEq, Hashable
 
-inductive Op | put (k v : Nat) | add (k v : Nat) | get (k : Nat) | delete (k : Nat)
-  deriving Repr, DecidableEq, Hashable
-
 structure ReqDef where
   tx : Nat
   store : Nat
   op : Op
   onSuccess : List Instr := []
   onError : List Instr := []
-  deriving Repr
 
 structure TxDef where
   scope : List Nat
@@ -42,24 +122,15 @@ structure Prog where
   txs : List TxDef
   reqs : List ReqDef
   main : List Instr
-  deriving Repr
-
-inductive Err | constraint | abort | inactive | invalidState | readOnly
-  deriving Repr, DecidableEq, Hashable
-
-inductive Res | ok | value (v : Option Nat) | err (e : Err)
-  deriving Repr, DecidableEq, Hashable
 
 inductive St | active | inactive | committing | finished
   deriving Repr, DecidableEq, Hashable
-
-abbrev Store := List (Nat × Nat)   -- sorted by key
 
 /-- `result = none` means "not processed yet". -/
 structure Req where
   id : Nat
   result : Option Res := none
-  deriving Repr, DecidableEq, Hashable
+  deriving DecidableEq, Hashable
 
 structure Tx where
   id : Nat
@@ -71,7 +142,9 @@ structure Tx where
   commits : Nat := 0                -- runs of "commit a transaction" still waiting in parallel
   doomed : Option Err := none       -- only used by the amendment `failureDooms`
   before : List (Nat × Store) := [] -- the stores as they were, for undoing
-  deriving Repr, DecidableEq, Hashable
+  journal : List (Nat × Backend.Change) := []  -- the changes made, with their stores, newest first; see `undoLog`
+  ran : List (Nat × Res) := []      -- the requests performed and not undone, in order. Only the proofs look at it.
+  deriving DecidableEq, Hashable
 
 inductive Task
   | start (t : Nat)
@@ -85,13 +158,13 @@ inductive Step
   | run (i : Instr)
   | cleanup
   | after (t : Nat) (error : Option Err)  -- the end of "fire a success event" / "fire an error event"
-  deriving Repr, DecidableEq, Hashable
+  deriving DecidableEq, Hashable
 
 inductive Ev
   | placeThrew (r : Nat) (e : Err) | commitThrew (t : Nat) | abortThrew (t : Nat)
   | success (r : Nat) (res : Res) | error (r : Nat) (e : Err)
   | complete (t : Nat) | aborted (t : Nat) (e : Option Err)
-  deriving Repr, DecidableEq, Hashable
+  deriving DecidableEq, Hashable
 
 structure World where
   txs : List Tx := []
@@ -102,7 +175,7 @@ structure World where
   canceled : Bool := false    -- the current event's canceled flag
   tasks : List Task := []
   log : List Ev := []         -- newest first
-  deriving Repr, DecidableEq, Hashable
+  deriving DecidableEq, Hashable
 
 structure Opts where
   /-- Apply the lifetime section's "must attempt to commit an inactive transaction when all requests ... have
@@ -118,6 +191,12 @@ structure Opts where
   request an AbortError, and misses requests that failed just before `commit()`. All three browsers follow
   this rule in outline (see `differential/`). -/
   failureDooms : Bool := false
+  /-- `commit()` in an error event's handler dooms the transaction as well, unless the event was canceled before. Without
+  this it cancels the abort that the unhandled error would have caused. -/
+  eventDooms : Bool := false
+  /-- Not an amendment but another reading of "all the changes made by the transaction are reverted": undo each recorded
+  change, newest first, instead of putting back a copy of the stores. -/
+  undoLog : Bool := false
   deriving Repr
 
 def literal : Opts := {}
@@ -125,29 +204,15 @@ def amended : Opts := { cleanupOnlyActive := true, throwTerminates := true, fail
 
 /-! ## Data -/
 
-def Store.lookup (k : Nat) : Store → Option Nat
-  | [] => none
-  | (k', v) :: s => if k = k' then some v else Store.lookup k s
-
-def Store.insert (k v : Nat) : Store → Store
-  | [] => [(k, v)]
-  | (k', v') :: s =>
-    if k < k' then (k, v) :: (k', v') :: s else if k = k' then (k, v) :: s else (k', v') :: Store.insert k v s
-
-def Store.erase (k : Nat) (s : Store) : Store := s.filter (·.1 ≠ k)
-
 def getStore (stores : List (Nat × Store)) (n : Nat) : Store :=
-  match stores.find? (·.1 = n) with | some (_, s) => s | none => []
+  match stores.find? (·.1 = n) with | some (_, s) => s | none => default
 
 def setStore (stores : List (Nat × Store)) (n : Nat) (s : Store) : List (Nat × Store) :=
   stores.map fun (m, old) => if m = n then (m, s) else (m, old)
 
-def perform (op : Op) (s : Store) : Store × Res :=
-  match op with
-  | .put k v => (s.insert k v, .ok)
-  | .add k v => if (s.lookup k).isSome then (s, .err .constraint) else (s.insert k v, .ok)
-  | .get k => (s, .value (s.lookup k))
-  | .delete k => (s.erase k, .ok)
+/-- Undo recorded changes. -/
+def undo (journal : List (Nat × Backend.Change)) (stores : List (Nat × Store)) : List (Nat × Store) :=
+  journal.foldl (fun s (n, c) => setStore s n (Backend.revert c (getStore s n))) stores
 
 /-! ## The algorithms -/
 
@@ -158,20 +223,25 @@ def World.say (w : World) (e : Ev) : World := { w with log := e :: w.log }
 def World.queue (w : World) (ts : List Task) : World := { w with tasks := w.tasks ++ ts }
 
 /-- "Abort a transaction". -/
-def abortTx (w : World) (t : Nat) (e : Option Err) : World :=
+def abortTx (o : Opts) (w : World) (t : Nat) (e : Option Err) : World :=
   match w.tx t with
   | none => w
   | some x =>
     if x.st = .finished then w else
     let w := { w with
-      stores := x.before.foldl (fun s (n, old) => setStore s n old) w.stores
+      stores := if o.undoLog then undo x.journal w.stores else x.before.foldl (fun s (n, old) => setStore s n old) w.stores
       tasks := w.tasks.filter fun | .deliver t' _ _ => t' ≠ t | _ => true }
     let w := w.setTx t fun x => { x with
-      st := .finished, before := [], reqs := x.reqs.map fun r => { r with result := some (r.result.getD (.err .abort)) } }
+      st := .finished, before := [], journal := [], ran := [], reqs := x.reqs.map fun r => { r with result := some (r.result.getD (.err .abort)) } }
     w.queue (x.reqs.map (.aborted ·.id) ++ [.abortEvent t e])
 
-def Res.error : Res → Option Err | .err e => some e | _ => none
-def firstError (rs : List Req) : Option Err := rs.findSome? (·.result.bind Res.error)
+def Result.error {V} : Result V → Option Err | .err e => some e | _ => none
+def firstError (rs : List Req) : Option Err := rs.findSome? (·.result.bind Result.error)
+
+/-- The error whose event is being dispatched at a request of `t`, if there is one and it has not been canceled.
+(Then `t` has started; `commitTx` checks that again only because it saves the proofs an invariant.) -/
+def unhandled (w : World) (t : Nat) : Option Err :=
+  if w.canceled then none else w.main.findSome? fun | .after t' e => if t' = t then e else none | _ => none
 
 /-- "Commit a transaction": the part that isn't in parallel. -/
 def commitTx (o : Opts) (w : World) (t : Nat) : World :=
@@ -179,7 +249,8 @@ def commitTx (o : Opts) (w : World) (t : Nat) : World :=
   | none => w
   | some _ =>
     w.setTx t fun x => { x with
-      st := .committing, commits := x.commits + 1, doomed := x.doomed <|> (if o.failureDooms then firstError x.reqs else none) }
+      st := .committing, commits := x.commits + 1
+      doomed := x.doomed <|> (if o.failureDooms then firstError x.reqs else none) <|> (if o.eventDooms && x.started then unhandled w t else none) }
 
 /-- The rest of a script that threw is skipped. -/
 def skipScript : List Step → List Step
@@ -195,7 +266,7 @@ def runInstr (p : Prog) (o : Opts) (w : World) : Instr → World
     | some d => match w.tx d.tx, p.txs[d.tx]? with
       | some x, some td =>
         if x.st ≠ .active then w.say (.placeThrew r .inactive)
-        else if !td.rw && (match d.op with | .get _ => false | _ => true) then w.say (.placeThrew r .readOnly)
+        else if !td.rw && !Backend.isRead d.op then w.say (.placeThrew r .readOnly)
         else { w.setTx d.tx fun x => { x with reqs := x.reqs ++ [{ id := r }] } with placed := r :: w.placed }
       | _, _ => w
   | .commit t =>
@@ -205,7 +276,7 @@ def runInstr (p : Prog) (o : Opts) (w : World) : Instr → World
   | .abort t =>
     match w.tx t with
     | none => w
-    | some x => if x.st = .committing ∨ x.st = .finished then w.say (.abortThrew t) else abortTx w t none
+    | some x => if x.st = .committing ∨ x.st = .finished then w.say (.abortThrew t) else abortTx o w t none
   | .prevent => { w with canceled := true }
   | .throw => { w with threw := true, main := skipScript w.main }
 
@@ -220,12 +291,12 @@ def afterEvent (o : Opts) (w : World) (t : Nat) (e : Option Err) : World :=
     match e with
     | none =>
       if w.threw then
-        let w := abortTx w t (some .abort)
+        let w := abortTx o w t (some .abort)
         if o.throwTerminates then w else commitIfDone w
       else commitIfDone w
     | some e =>
-      if w.threw then abortTx w t (some .abort)
-      else if !w.canceled then abortTx w t (some e)
+      if w.threw then abortTx o w t (some .abort)
+      else if !w.canceled then abortTx o w t (some e)
       else commitIfDone w
 
 def runStep (p : Prog) (o : Opts) (w : World) : Step → World
@@ -270,23 +341,26 @@ def execute (p : Prog) (o : Opts) (w : World) (x : Tx) : Option World := do
   guard (x.started && x.st ≠ .finished)
   let r ← x.reqs.find? (·.result.isNone)
   let d ← p.reqs[r.id]?
-  let (s, res) := perform d.op (getStore w.stores d.store)
+  let old := getStore w.stores d.store
+  let (s, res) := Backend.perform d.store d.op old
   match o.failureDooms, x.st, res with
-  | false, .committing, .err e => return abortTx w x.id (some e)
+  | false, .committing, .err e => return abortTx o w x.id (some e)
   | _, _, _ =>
     let w := { w with stores := setStore w.stores d.store s }
     let w := w.setTx x.id fun x => { x with
       doomed := x.doomed <|> (if x.st = .committing then res.error else none)
-      reqs := x.reqs.map fun q => if q.id = r.id then { q with result := some res } else q }
+      reqs := x.reqs.map fun q => if q.id = r.id then { q with result := some res } else q
+      journal := (d.store, Backend.diff old s) :: x.journal
+      ran := x.ran ++ [(r.id, res)] }
     return w.queue [.deliver x.id r.id res]
 
 /-- "Commit a transaction", in parallel: every request is processed, so write and queue the event.
 A doomed transaction instead waits for the remaining events, and aborts. -/
-def land (w : World) (x : Tx) : Option World := do
+def land (o : Opts) (w : World) (x : Tx) : Option World := do
   guard (x.commits > 0 && x.reqs.all (·.result.isSome) && (x.doomed.isNone || (x.reqs.isEmpty && w.main.isEmpty)))
   let w := w.setTx x.id fun x => { x with commits := x.commits - 1 }
-  if x.doomed.isSome then return abortTx w x.id x.doomed
-  else if x.st = .committing then return (w.setTx x.id fun x => { x with before := [] }).queue [.complete x.id]
+  if x.doomed.isSome then return abortTx o w x.id x.doomed
+  else if x.st = .committing then return (w.setTx x.id fun x => { x with before := [], journal := [] }).queue [.complete x.id]
   else return w
 
 def next (p : Prog) (o : Opts) (w : World) : List World :=
@@ -297,7 +371,7 @@ def next (p : Prog) (o : Opts) (w : World) : List World :=
   main ++ w.txs.flatMap fun x =>
     (if !x.startQueued && x.st ≠ .finished && canStart p w x then
       [(w.setTx x.id fun x => { x with startQueued := true }).queue [.start x.id]] else []) ++
-    (execute p o w x).toList ++ (land w x).toList ++
+    (execute p o w x).toList ++ (land o w x).toList ++
     (if o.prose && x.started && x.st = .inactive && x.reqs.isEmpty && w.main.isEmpty then [commitTx o w x.id] else [])
 
 def init (p : Prog) (stores : List (Nat × Store)) : World :=
@@ -307,4 +381,5 @@ inductive Reachable (p : Prog) (o : Opts) (stores : List (Nat × Store)) : World
   | init : Reachable p o stores (init p stores)
   | step {w w'} : Reachable p o stores w → w' ∈ next p o w → Reachable p o stores w'
 
+end
 end Idb.Tx

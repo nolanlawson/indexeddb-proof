@@ -3,6 +3,7 @@ import Idb.Statements
 
 For counterexamples: a path picks one of the worlds of `next` at each step, by its position. -/
 namespace Idb.Tx
+variable [Backend]
 
 def run (p : Prog) (o : Opts) (w : World) : List Nat → Option World
   | [] => some w
@@ -32,6 +33,7 @@ theorem Reachable.later {p o stores w w'} (h : Reachable p o stores w) (hl : Lat
 theorem run_reachable {p o stores w is} (h : run p o (init p stores) is = some w) : Reachable p o stores w :=
   .later .init (run_later h)
 
+omit [Backend] in
 theorem any_some {α} {x : Option α} {f : α → Bool} (h : x.any f = true) : ∃ a, x = some a ∧ f a = true := by
   cases x with
   | none => simp at h

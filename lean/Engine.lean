@@ -91,7 +91,7 @@ def Eng.processed (e : Eng) (t r : Nat) (out : Out) : Eng :=
   let schema := ((e.work[r]?).map Work.schema).getD false
   let committing := e.s.stateOf t = .committing
   let failed := match res with | .err _ => true | _ => false
-  if !e.o.tx.failureDooms && committing && failed then e.lift (Tx.abortTx · t (some .constraint)) else
+  if !e.o.tx.failureDooms && committing && failed then e.lift (Tx.abortTx e.o.tx · t (some .constraint)) else
   let e := e.lift fun w =>
     let w := w.setTx t fun x => { x with
       doomed := x.doomed <|> (if x.st = .committing then res.error else none)
@@ -189,8 +189,8 @@ def txStep (e : Eng) (x : Tx.Tx) : Option (Eng × Option Question) := do
       return ((e.lift (·.setTx x.id ({ · with startQueued := true }))).lift (·.queue [.start x.id]), none)
   if e.o.tx.prose && x.started && x.st = .inactive && x.reqs.isEmpty && ((e.s.info? x.id).map (·.fired)).getD true then
     return (e.lift (Tx.commitTx e.o.tx · x.id), none)
-  if (Tx.land e.s.w x).isSome then
-    return (e.lift fun w => (Tx.land w x).getD w, none)
+  if (Tx.land e.o.tx e.s.w x).isSome then
+    return (e.lift fun w => (Tx.land e.o.tx w x).getD w, none)
   guard x.started
   let r ← if e.o.eager then x.reqs.find? (·.result.isNone) else x.reqs.head?
   guard r.result.isNone
@@ -252,7 +252,7 @@ def runTask (e : Eng) (task : Conn.Task) : Eng × Option Msg :=
     let fired := (e.s.conn? c).any (!·.closePending)
     let e := { e with s := e.s.setReq r fun q => { q with stage := match q.stage with | .firing (n + 1) => .firing n | x => x } }
     if fired then (e, some (.task task)) else (e, none)
-  | .abortWith t x => (e.lift (Tx.abortTx · t (some x)), none)
+  | .abortWith t x => (e.lift (Tx.abortTx e.o.tx · t (some x)), none)
   | t => (e, some (.task t))
 
 /-- All parallel steps, then if `tasks` one task that script can see. -/

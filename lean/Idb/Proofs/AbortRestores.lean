@@ -7,20 +7,23 @@ there are two more theorems here:
 * `AbortRestoresFromStart` starts from the step that starts the transaction, instead of assuming a good snapshot;
 * `OnlyOwnWrites` says that nobody else changes the stores of a running read/write transaction, so writing back the
   snapshot undoes only the transaction's own changes, which is what the spec asks for. That one needs
-  `cleanupOnlyActive`. -/
+  `cleanupOnlyActive`.
+
+All of this is about putting back a copy, so `undoLog` is off. `Idb/JoinedProofs/` is about undoing recorded changes. -/
 namespace Idb.Tx
+variable [Backend]
 
 /-! ## Stores -/
 
 def hasStore (S : Stores) (n : Nat) : Prop := ∃ s ∈ S, s.1 = n
 
-theorem getStore_absent {S : Stores} {n} (h : ¬ hasStore S n) : getStore S n = [] := by
+theorem getStore_absent {S : Stores} {n} (h : ¬ hasStore S n) : getStore S n = default := by
   have : S.find? (·.1 = n) = none := by
     rw [List.find?_eq_none]; intro s hs; simpa using fun e => h ⟨s, hs, e⟩
   simp [getStore, this]
 
 theorem getStore_setStore {S : Stores} {m n s} :
-    getStore (setStore S m s) n = if m = n then (if (S.find? (·.1 = n)).isSome then s else []) else getStore S n := by
+    getStore (setStore S m s) n = if m = n then (if (S.find? (·.1 = n)).isSome then s else default) else getStore S n := by
   unfold getStore setStore
   induction S with
   | nil => simp
@@ -68,24 +71,26 @@ def StoreChange (p : Prog) (w w' : World) (x : Tx) : Prop :=
 
 theorem aborted_ne {x y : Tx} (h : x.st ≠ .finished) : y.aborted ≠ x := fun e => h (congrArg Tx.st e).symm
 
-theorem executed_ne {x : Tx} {q res} (hq : q ∈ x.reqs) (hr : q.result = none) : x.executed q.id res ≠ x := by
+theorem executed_ne {x : Tx} {q res j} (hq : q ∈ x.reqs) (hr : q.result = none) : x.executed q.id res j ≠ x := by
   intro e
   have e : x.reqs.map _ = x.reqs := congrArg Tx.reqs e
   have := List.map_inj_left.1 (e.trans (List.map_id _).symm) q hq
   simp only [ite_true, id] at this
   rw [← this] at hr; simp at hr
 
-theorem step_stores {p o w w'} (hi : Inv p o w) (hw : w' ∈ next p o w) :
+theorem step_stores {p o w w'} (hu : o.undoLog = false) (hi : Inv p o w) (hw : w' ∈ next p o w) :
     w'.stores = w.stores ∨ ∃ s y, w.tx s = some y ∧ StoreChange p w w' y := by
+  have hund : ∀ x S, undone o x S = restore x.before S := by simp [undone, hu]
   have abort : ∀ (w1 : World) t e, w1.stores = w.stores → w1.tx t = w.tx t →
-      (abortTx w1 t e).stores = w.stores ∨ ∃ s y, w.tx s = some y ∧ StoreChange p w (abortTx w1 t e) y := by
+      (abortTx o w1 t e).stores = w.stores ∨ ∃ s y, w.tx s = some y ∧ StoreChange p w (abortTx o w1 t e) y := by
     intro w1 t e h1 h2
     cases hx : w1.tx t with
     | none => left; simp [abortTx, hx, h1]
     | some x =>
       by_cases hs : x.st = .finished
       · left; simp [abortTx, hx, hs, h1]
-      · obtain ⟨_, _, h3, h4, _⟩ := abortTx_view e hx hs
+      · obtain ⟨_, _, h3, h4, _⟩ := abortTx_view o e hx hs
+        rw [hund] at h3
         exact .inr ⟨t, x, h2 ▸ hx, hs, by rw [h4, tx_id hx]; simpa using aborted_ne hs, .inl (h1 ▸ h3)⟩
   have commit : ∀ {w1 : World} {t}, (commitTx o w1 t).stores = w1.stores := by
     intro w1 t; simp only [commitTx]; split <;> rfl
@@ -122,10 +127,11 @@ theorem step_stores {p o w w'} (hi : Inv p o w) (hw : w' ∈ next p o w) :
       have hx1 : w1.tx t = some { x with st := .inactive } :=
         (tx_setTx_some (w := { w with main }) hx (by intro _; rfl)).trans (ite_eq_left rfl)
       have hs : x.st = .active := by simpa using hs
-      have hv := fun e => abortTx_view e hx1 (by simp)
-      have ab : ∀ e, ∃ s y, w.tx s = some y ∧ StoreChange p w (abortTx w1 t e) y := fun e =>
+      have hv := fun e => abortTx_view o e hx1 (by simp)
+      simp only [hund] at hv
+      have ab : ∀ e, ∃ s y, w.tx s = some y ∧ StoreChange p w (abortTx o w1 t e) y := fun e =>
         ⟨t, x, hx, by simp [hs], by rw [(hv e).2.2.2.1, tx_id hx]; simpa using aborted_ne (by simp [hs]), .inl (hv e).2.2.1⟩
-      have both : ∀ e, ∃ s y, w.tx s = some y ∧ StoreChange p w (commitTx o (abortTx w1 t e) t) y := fun e => by
+      have both : ∀ e, ∃ s y, w.tx s = some y ∧ StoreChange p w (commitTx o (abortTx o w1 t e) t) y := fun e => by
         have hx2 := ((hv e).2.2.2.1 t).trans (ite_eq_left rfl)
         refine ⟨t, x, hx, by simp [hs], ?_, .inl (commit.trans (hv e).2.2.1)⟩
         rw [(commitTx_view o hx2).2.2.2.1, tx_id hx, ite_eq_left rfl]
@@ -147,7 +153,7 @@ theorem step_stores {p o w w'} (hi : Inv p o w) (hw : w' ∈ next p o w) :
       obtain ⟨h1, h2, q, hq1, hq2, d, hd, ⟨hs, e, rfl⟩ | rfl⟩ := execute_cases he
       · exact abort _ _ _ rfl rfl
       · refine .inr ⟨x.id, x, ht, h2, ?_, .inr ⟨h1, q, hq1, d, _, hd, rfl⟩⟩
-        have : (executedWorld w x q.id d).tx x.id = some (x.executed q.id _) :=
+        have : (executedWorld w x q.id d).tx x.id = some (x.executed q.id _ _) :=
           (tx_setTx_some (w := { w with stores := _ }) ht (by intro _; rfl)).trans (ite_eq_left rfl)
         rw [this]; simpa using executed_ne hq1 hq2
     | land hl =>
@@ -155,18 +161,19 @@ theorem step_stores {p o w w'} (hi : Inv p o w) (hw : w' ∈ next p o w) :
       · have hx1 := (tx_setTx_some (f := fun x => { x with commits := x.commits - 1 }) ht (by intro _; rfl)).trans (ite_eq_left (rfl : x.id = x.id))
         by_cases hf : x.st = .finished
         · left; simp only [abortTx, hx1, hf, ite_true]; rfl
-        · obtain ⟨_, _, h3, h4, _⟩ := abortTx_view x.doomed hx1 hf
+        · obtain ⟨_, _, h3, h4, _⟩ := abortTx_view o x.doomed hx1 hf
+          rw [hund] at h3
           exact .inr ⟨x.id, x, ht, hf, by rw [h4]; simpa using aborted_ne hf, .inl h3⟩
       · exact .inl rfl
       · exact .inl rfl
 
 /-- The set of stores is fixed. -/
-theorem later_hasStore {p o w w' n} (hi : Inv p o w) (hl : Later p o w w') : hasStore w'.stores n ↔ hasStore w.stores n := by
+theorem later_hasStore {p o w w' n} (hu : o.undoLog = false) (hi : Inv p o w) (hl : Later p o w w') : hasStore w'.stores n ↔ hasStore w.stores n := by
   induction hl with
   | refl => rfl
   | step hl hw ih =>
     refine Iff.trans ?_ ih
-    rcases step_stores (hl.inv hi) hw with h | ⟨_, _, _, _, _, h | ⟨_, _, _, _, _, _, h⟩⟩ <;> rw [h]
+    rcases step_stores hu (hl.inv hi) hw with h | ⟨_, _, _, _, _, h | ⟨_, _, _, _, _, _, h⟩⟩ <;> rw [h]
     · exact hasStore_restore
     · exact hasStore_setStore
 
@@ -188,21 +195,21 @@ theorem Act.undoable {p o C S S' x T L x' T' L' b} (a : Act p o C S S' x T L x' 
     simp_all [Undoable, Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered, Tx.executed] <;> grind [firstError]
 
 /-- A transaction that finishes with its abort event queued has restored its snapshot at that step. -/
-theorem Act.finish {p o C S S' x T L x' T' L' b e} (a : Act p o C S S' x T L x' T' L') (hk : TxOk p o x T L)
+theorem Act.finish {p o C S S' x T L x' T' L' b e} (hu : o.undoLog = false) (a : Act p o C S S' x T L x' T' L') (hk : TxOk p o x T L)
     (h : Undoable b x) (h1 : x.st ≠ .finished) (h2 : x'.st = .finished) (h3 : Task.abortEvent x.id e ∈ T') :
     S' = restore b S := by
   obtain ⟨h4, h5⟩ := h
   have ho := hk.order
   cases a <;>
-    simp_all [Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered, Tx.executed] <;> grind
+    simp_all [Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered, Tx.executed, undone] <;> grind
 
-/-- `AbortRestores` without the hypotheses it does not need, for every choice of options. -/
-theorem abort_restores {p o w w₁ w₂ t x x₁ x₂ n e} (hi : Inv p o w)
+/-- `AbortRestores` without the hypotheses it does not need, for every choice of amendments. -/
+theorem abort_restores {p o w w₁ w₂ t x x₁ x₂ n e} (hu : o.undoLog = false) (hi : Inv p o w)
     (hx : w.tx t = some x) (hs : x.started = true) (hb : ∀ s ∈ x.before, getStore w.stores s.1 = s.2)
     (hn : n ∈ x.before.map (·.1)) (hl : Later p o w w₁) (hx₁ : w₁.tx t = some x₁) (hf₁ : x₁.st ≠ .finished)
     (hw : w₂ ∈ next p o w₁) (hx₂ : w₂.tx t = some x₂) (hf₂ : x₂.st = .finished) (he : Task.abortEvent t e ∈ w₂.tasks) :
     getStore w₂.stores n = getStore w.stores n := by
-  have hu : ∃ x₁, w₁.tx t = some x₁ ∧ Undoable x.before x₁ := by
+  have hU : ∃ x₁, w₁.tx t = some x₁ ∧ Undoable x.before x₁ := by
     clear hx₁ hf₁ hw
     induction hl with
     | refl => exact ⟨x, hx, hs, .inl rfl⟩
@@ -210,26 +217,26 @@ theorem abort_restores {p o w w₁ w₂ t x x₁ x₂ n e} (hi : Inv p o w)
       obtain ⟨x1, h1, h2⟩ := ih
       obtain ⟨x2, h3⟩ := step_tx (hl.inv hi) hw h1
       exact ⟨x2, h3, (step_act (hl.inv hi) hw h1 h3).undoable ((hl.inv hi).tx _ _ h1) h2⟩
-  obtain ⟨_, h1, hu⟩ := hu
+  obtain ⟨_, h1, hU⟩ := hU
   cases h1.symm.trans hx₁
   have hi₁ := hl.inv hi
   have he : Task.abortEvent x₁.id e ∈ w₂.tasksOf t := by
     simp [World.tasksOf, he, Task.about, tx_id hx₁]
-  have hr := (step_act hi₁ hw hx₁ hx₂).finish (hi₁.tx _ _ hx₁) hu hf₁ hf₂ he
+  have hr := (step_act hi₁ hw hx₁ hx₂).finish hu (hi₁.tx _ _ hx₁) hU hf₁ hf₂ he
   by_cases h : hasStore w.stores n
   · rw [hr]
-    exact getStore_restore (fun s hs hsn => by rw [← hb s hs, hsn]) hn ((later_hasStore hi hl).2 h)
+    exact getStore_restore (fun s hs hsn => by rw [← hb s hs, hsn]) hn ((later_hasStore hu hi hl).2 h)
   · rw [getStore_absent h, getStore_absent]
-    rw [hr, hasStore_restore, later_hasStore hi hl]; exact h
+    rw [hr, hasStore_restore, later_hasStore hu hi hl]; exact h
 
-theorem abortRestores (o : Opts) : AbortRestores o := by
+theorem abortRestores {o : Opts} (hu : o.undoLog = false) : AbortRestores o := by
   intro p stores w w₁ w₂ t x x₁ x₂ d n e _ _ hr hx hs _ _ _ hne hb hd _ hn hl hx₁ hf₁ hw hx₂ hf₂ he
-  refine abort_restores hr.inv hx hs hb ?_ hl hx₁ hf₁ hw hx₂ hf₂ he
+  refine abort_restores hu hr.inv hx hs hb ?_ hl hx₁ hf₁ hw hx₂ hf₂ he
   rcases (hr.inv.tx t x hx).before with h | ⟨d', h1, h2⟩
   · simp [h] at hne
   · rw [tx_id hx, hd] at h1; cases h1; exact h2 ▸ hn
 
-theorem amended_abortRestores : AbortRestores amended := abortRestores amended
+theorem amended_abortRestores : AbortRestores amended := abortRestores rfl
 
 /-! ## From the start -/
 
@@ -248,12 +255,12 @@ theorem Act.starting {p o C S S' x T L x' T' L'} (a : Act p o C S S' x T L x' T'
     x'.before = (d.scope.map fun n => (n, getStore S n)) ∧ S' = S := by
   cases a <;> simp_all [Tx.committed, Tx.aborted, Tx.cleaned, Tx.delivered] <;> grind
 
-theorem abortRestoresFromStart (o : Opts) : AbortRestoresFromStart o := by
+theorem abortRestoresFromStart {o : Opts} (hu : o.undoLog = false) : AbortRestoresFromStart o := by
   intro p stores w w' w₁ w₂ t x x' x₁ x₂ d n e hr hx hs hw hx' hs' hd hrw hn hl hx₁ hf₁ hw₂ hx₂ hf₂ he
   have hi := hr.inv
   have ⟨hb, hS⟩ := (step_act hi hw hx hx').starting hs hs' (tx_id hx ▸ hd) hrw
   rw [← hS]
-  refine abort_restores (hr.step hw).inv hx' hs' ?_ ?_ hl hx₁ hf₁ hw₂ hx₂ hf₂ he
+  refine abort_restores hu (hr.step hw).inv hx' hs' ?_ ?_ hl hx₁ hf₁ hw₂ hx₂ hf₂ he
   · simp [hb, hS]
   · simpa [hb] using hn
 
@@ -265,10 +272,10 @@ def OnlyOwnWrites (o : Opts) : Prop :=
     p.txs[t]? = some d → d.rw = true → n ∈ d.scope → w' ∈ next p o w →
     getStore w'.stores n ≠ getStore w.stores n → w'.tx t ≠ some x
 
-theorem onlyOwnWrites {o : Opts} (ho : o.cleanupOnlyActive = true) : OnlyOwnWrites o := by
+theorem onlyOwnWrites {o : Opts} (hu : o.undoLog = false) (ho : o.cleanupOnlyActive = true) : OnlyOwnWrites o := by
   intro p stores w w' t x d n hsc hr hx hs hf hd hrw hn hw hne
   have hi := hr.inv
-  rcases step_stores hi hw with h | ⟨s, y, hy, hfy, hch, h⟩
+  rcases step_stores hu hi hw with h | ⟨s, y, hy, hfy, hch, h⟩
   · exact absurd (by rw [h]) hne
   cases tx_id hy
   by_cases hst : y.id = t
@@ -296,7 +303,7 @@ theorem onlyOwnWrites {o : Opts} (ho : o.cleanupOnlyActive = true) : OnlyOwnWrit
     refine hne ?_
     rw [h, getStore_setStore, ite_eq_right (fun e : d'.store = n => this (e ▸ hin))]
 
-theorem amended_onlyOwnWrites : OnlyOwnWrites amended := onlyOwnWrites rfl
+theorem amended_onlyOwnWrites : OnlyOwnWrites amended := onlyOwnWrites rfl rfl
 
 #print axioms amended_abortRestores
 #print axioms abortRestoresFromStart
