@@ -1,0 +1,1 @@
+{"name": "idb", "mounts": {"std": "/opt/src/rattle/antt/lib", "native": "/opt/src/rattle/antt/lib/native"}, "native-extensions": ["nat"]}

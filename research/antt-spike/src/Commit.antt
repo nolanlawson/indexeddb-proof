@@ -1,0 +1,65 @@
+-- One started transaction, whose success handler runs `store.add(duplicate); tx.commit()`.
+-- The "in parallel" steps of "asynchronously execute a request" and "commit a transaction" interleave
+-- with that handler. The transaction was started long ago, so w3c/IndexedDB#489 plays no part.
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub data TxState : Type 0 where
+  active : TxState
+  committing : TxState
+  finished : TxState
+
+pub data Outcome : Type 0 where
+  pending : Outcome
+  complete : Outcome
+  aborted : Outcome
+
+pub data Request : Type 0 where
+  unplaced : Request
+  placed : Request
+  failed : Request     -- the operation gave a ConstraintError, and nothing has looked at the state yet
+  processed : Request  -- its error event is queued
+  delivered : Request  -- its error event has fired
+
+pub data World : Type 0 where
+  world : TxState → Request → Outcome → World
+
+abbrev pub outcome : World → Outcome
+outcome (world _ _ o) = o
+
+-- Who moves next. A move that isn't enabled does nothing.
+pub data Move : Type 0 where
+  handler-adds : Move
+  handler-commits : Move
+  engine-runs : Move       -- "Let result be the result of performing operation"
+  engine-reports : Move    -- abort if the state is committing, else set processed and queue the event
+  event-fires : Move       -- "Fire an error event": aborts only if the state is active
+  commit-lands : Move      -- every request is processed: write, then finish
+
+abbrev pub move : Move → World → World
+move handler-adds (world active unplaced o) = world active placed o
+move handler-commits (world active r o) = world committing r o
+move engine-runs (world t placed o) = world t failed o
+move engine-reports (world committing failed _) = world finished delivered aborted
+move engine-reports (world active failed o) = world active processed o
+move event-fires (world active processed _) = world finished delivered aborted
+move event-fires (world committing processed o) = world committing delivered o
+move commit-lands (world committing delivered _) = world finished delivered complete
+move _ w = w
+
+abbrev pub run : List Move → World → World
+run [] w = w
+run (m ∷ ms) w = run ms (move m w)
+
+abbrev pub start : World
+start = world active unplaced pending
+
+-- The engine is slow: the operation fails after commit().
+pub may-abort : outcome (run [ handler-adds, handler-commits, engine-runs, engine-reports ] start) ≡ aborted
+may-abort = refl
+
+-- The engine is fast: it fails between the handler's two statements. The failed write is forgiven.
+pub may-complete :
+    outcome (run [ handler-adds, engine-runs, engine-reports, handler-commits, event-fires, commit-lands ] start)
+      ≡ complete
+may-complete = refl

@@ -1,0 +1,155 @@
+-- "Compare two keys" (index.ys, section Keys), transcribed.
+-- SIMPLIFICATION: a number or date is a ℕ here, not an IEEE double, and strings and binaries are lists of ℕ.
+from Prim.Native.Nat use suc, zero, ℕ
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- AnTT has no nested recursion (`List Key` inside `Key`), so a list of keys is its own type.
+mutual
+  pub data Key : Type 0 where
+    number : ℕ → Key
+    date : ℕ → Key
+    string : List ℕ → Key
+    binary : List ℕ → Key
+    array : Keys → Key
+
+  pub data Keys : Type 0 where
+    nil : Keys
+    cons : Key → Keys → Keys
+
+pub data Cmp : Type 0 where
+  less : Cmp
+  same : Cmp
+  more : Cmp
+
+abbrev pub flip : Cmp → Cmp
+flip less = more
+flip same = same
+flip more = less
+
+abbrev pub nat_cmp : ℕ → ℕ → Cmp
+nat_cmp zero zero = same
+nat_cmp zero (suc _) = less
+nat_cmp (suc _) zero = more
+nat_cmp (suc a) (suc b) = nat_cmp a b
+
+-- "If c is not 0, return c."
+abbrev pub orElse : Cmp → Cmp → Cmp
+orElse less _ = less
+orElse same c = c
+orElse more _ = more
+
+abbrev pub units_cmp : List ℕ → List ℕ → Cmp
+units_cmp [] [] = same
+units_cmp [] (_ ∷ _) = less
+units_cmp (_ ∷ _) [] = more
+units_cmp (a ∷ xs) (b ∷ ys) = orElse (nat_cmp a b) (units_cmp xs ys)
+
+abbrev mutual
+  pub compare : Key → Key → Cmp
+  compare (number a) (number b) = nat_cmp a b
+  compare (number _) (date _) = less
+  compare (number _) (string _) = less
+  compare (number _) (binary _) = less
+  compare (number _) (array _) = less
+  compare (date _) (number _) = more
+  compare (date a) (date b) = nat_cmp a b
+  compare (date _) (string _) = less
+  compare (date _) (binary _) = less
+  compare (date _) (array _) = less
+  compare (string _) (number _) = more
+  compare (string _) (date _) = more
+  compare (string a) (string b) = units_cmp a b
+  compare (string _) (binary _) = less
+  compare (string _) (array _) = less
+  compare (binary _) (number _) = more
+  compare (binary _) (date _) = more
+  compare (binary _) (string _) = more
+  compare (binary a) (binary b) = units_cmp a b
+  compare (binary _) (array _) = less
+  compare (array _) (number _) = more
+  compare (array _) (date _) = more
+  compare (array _) (string _) = more
+  compare (array _) (binary _) = more
+  compare (array a) (array b) = keys_cmp a b
+
+  pub keys_cmp : Keys → Keys → Cmp
+  keys_cmp nil nil = same
+  keys_cmp nil (cons _ _) = less
+  keys_cmp (cons _ _) nil = more
+  keys_cmp (cons a xs) (cons b ys) = orElse (compare a b) (keys_cmp xs ys)
+
+flip-orElse : (a b : Cmp) → flip (orElse a b) ≡ orElse (flip a) (flip b)
+flip-orElse less _ = refl
+flip-orElse same _ = refl
+flip-orElse more _ = refl
+
+nat-flip : (a b : ℕ) → nat_cmp b a ≡ flip (nat_cmp a b)
+nat-flip zero zero = refl
+nat-flip zero (suc _) = refl
+nat-flip (suc _) zero = refl
+nat-flip (suc a) (suc b) = nat-flip a b
+
+pub nat-same : (a : ℕ) → nat_cmp a a ≡ same
+nat-same zero = refl
+nat-same (suc a) = nat-same a
+
+units-same : (a : List ℕ) → units_cmp a a ≡ same
+units-same [] = refl
+units-same (a ∷ xs) = rw (nat-same a, units-same xs) refl
+
+mutual
+  -- Every key equals itself.
+  pub compare-refl : (a : Key) → compare a a ≡ same
+  compare-refl (number a) = nat-same a
+  compare-refl (date a) = nat-same a
+  compare-refl (string a) = units-same a
+  compare-refl (binary a) = units-same a
+  compare-refl (array a) = keys-refl a
+
+  keys-refl : (a : Keys) → keys_cmp a a ≡ same
+  keys-refl nil = refl
+  keys-refl (cons a xs) = rw (compare-refl a, keys-refl xs) refl
+
+units-flip : (a b : List ℕ) → units_cmp b a ≡ flip (units_cmp a b)
+units-flip [] [] = refl
+units-flip [] (_ ∷ _) = refl
+units-flip (_ ∷ _) [] = refl
+units-flip (a ∷ xs) (b ∷ ys) =
+  rw (nat-flip a b, units-flip xs ys, flip-orElse (nat_cmp a b) (units_cmp xs ys)) refl
+
+mutual
+  -- Swapping the arguments swaps the answer: "greater than" is exactly the reverse of "less than".
+  pub compare-flip : (a b : Key) → compare b a ≡ flip (compare a b)
+  compare-flip (number a) (number b) = nat-flip a b
+  compare-flip (number _) (date _) = refl
+  compare-flip (number _) (string _) = refl
+  compare-flip (number _) (binary _) = refl
+  compare-flip (number _) (array _) = refl
+  compare-flip (date _) (number _) = refl
+  compare-flip (date a) (date b) = nat-flip a b
+  compare-flip (date _) (string _) = refl
+  compare-flip (date _) (binary _) = refl
+  compare-flip (date _) (array _) = refl
+  compare-flip (string _) (number _) = refl
+  compare-flip (string _) (date _) = refl
+  compare-flip (string a) (string b) = units-flip a b
+  compare-flip (string _) (binary _) = refl
+  compare-flip (string _) (array _) = refl
+  compare-flip (binary _) (number _) = refl
+  compare-flip (binary _) (date _) = refl
+  compare-flip (binary _) (string _) = refl
+  compare-flip (binary a) (binary b) = units-flip a b
+  compare-flip (binary _) (array _) = refl
+  compare-flip (array _) (number _) = refl
+  compare-flip (array _) (date _) = refl
+  compare-flip (array _) (string _) = refl
+  compare-flip (array _) (binary _) = refl
+  compare-flip (array a) (array b) = keys-flip a b
+
+  keys-flip : (a b : Keys) → keys_cmp b a ≡ flip (keys_cmp a b)
+  keys-flip nil nil = refl
+  keys-flip nil (cons _ _) = refl
+  keys-flip (cons _ _) nil = refl
+  keys-flip (cons a xs) (cons b ys) =
+    rw (compare-flip a b, keys-flip xs ys, flip-orElse (compare a b) (keys_cmp xs ys)) refl

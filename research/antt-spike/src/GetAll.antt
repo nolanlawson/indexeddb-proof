@@ -1,0 +1,67 @@
+-- "Retrieve multiple items from an index", direction nextunique, transcribed literally (w3c/IndexedDB#480):
+--   Let i be 0. While i < rangeRecordsLength:  Increase i by 1.  If records' size is count, break.
+--   If rangeRecords[i] and rangeRecords[i-1] have equal keys, continue.  Else append rangeRecords[i] to records.
+-- Only the index keys matter, so a record is its key, a ℕ. `count` is left out: it is infinity here.
+-- `none` is what the spec gives no meaning to: reading past the end of the list.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from native.Bool use eqb
+from native.List use length
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+abbrev pub nth : List ℕ → ℕ → Option ℕ
+nth [] _ = none
+nth (x ∷ _) zero = some x
+nth (_ ∷ xs) (suc i) = nth xs i
+
+abbrev pub step : Option ℕ → Option ℕ → List ℕ → Option (List ℕ)
+step (some here) (some before) out = some (cond (eqb here before) out (out ++ [ here ]))
+step (some _) none _ = none
+step none _ _ = none
+
+-- `left` is rangeRecordsLength - i, so the loop runs while it is not 0.
+abbrev pub loop : (left : ℕ) (all : List ℕ) (i : ℕ) (out : Option (List ℕ)) → Option (List ℕ)
+loop _ _ _ none = none
+loop zero _ _ (some out) = some out
+loop (suc left) all i (some out) = loop left all (suc i) (step (nth all (suc i)) (nth all i) out)
+
+abbrev pub literal : List ℕ → Option (List ℕ)
+literal all = loop (length all) all 0 (some [])
+
+-- ---- The literal algorithm reads past the end on every range that has a record.
+
+past-end : (all : List ℕ) → nth all (length all) ≡ none
+past-end [] = refl
+past-end (_ ∷ xs) = past-end xs
+
+stuck : (all : List ℕ) (i : ℕ) (before : Option ℕ) (out : List ℕ)
+    → nth all i ≡ none → step (nth all i) before out ≡ none
+stuck all i before out gone = rw gone refl
+
+ends : (left : ℕ) (all : List ℕ) (i : ℕ) (out : Option (List ℕ))
+    → i + suc left ≡ length all → loop (suc left) all i out ≡ none
+ends _ _ _ none _ = refl
+ends zero all i (some out) last =
+  let at : suc i ≡ length all = omega last in
+  let gone : nth all (suc i) ≡ none = rw at (past-end all) in
+  rw (stuck all (suc i) (nth all i) out gone) refl
+ends (suc left) all i (some out) last =
+  ends left all (suc i) (step (nth all (suc i)) (nth all i) out) (omega last)
+
+pub literal-always-fails : (x : ℕ) (xs : List ℕ) → literal (x ∷ xs) ≡ none
+literal-always-fails x xs = ends (length xs) (x ∷ xs) 0 (some []) omega
+
+-- ---- An amended version: the first record of each run of equal keys.
+
+abbrev pub after : ℕ → List ℕ → List ℕ
+after _ [] = []
+after before (x ∷ xs) = cond (eqb x before) (after x xs) (x ∷ after x xs)
+
+abbrev pub amended : List ℕ → List ℕ
+amended [] = []
+amended (x ∷ xs) = x ∷ after x xs
+
+pub amended-example : amended [ 1, 1, 2, 3, 3 ] ≡ [ 1, 2, 3 ]
+amended-example = refl
