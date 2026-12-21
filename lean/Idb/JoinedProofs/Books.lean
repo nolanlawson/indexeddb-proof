@@ -292,7 +292,7 @@ theorem Books.act {p o C E S S' x T L x' T' L'} (h : Books p o x T L) (k : TxOk 
     · simp only [Tx.waiting] at *; first | exact h9 | grind
     · simp only [Tx.waiting] at *; first | exact h10 | grind
     · simp only [Tx.waiting] at *; first | exact h11 | grind
-  | start b a1 a2 a3 a4 =>
+  | start b a1 a2 a3 _ a4 =>
     constructor
     · simp only [Tx.waiting] at *; first | exact h1 | grind
     · simp only [Tx.waiting] at *; first | exact h2 | grind

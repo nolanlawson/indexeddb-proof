@@ -330,7 +330,7 @@ theorem good_task {p o w} (h : Inv p o w) (hm : w.main = []) {a tasks} (ht : w.t
       (rest _ ha) (fun _ => ite_same' w.endingsOf) (fun t' y _ hy => hidle _ _ _ hy) ?_ ?_
     · exact (hidle _ _ _ hx).imp rfl id (fun a => ⟨a, id⟩) (fun _ _ a => a)
     · rw [hof, ite_eq_left ha]
-      refine .start _ (hnew _ _ hx) ?_ (fun d hd hw => by simp [snapshot, hd, hw]) rfl
+      refine .start _ (hnew _ _ hx) ?_ (fun d hd hw => by simp [snapshot, hd, hw]) (fun d hd hw => by simp [snapshot, hd, hw]) rfl
       simp only [snapshot]
       split
       · rename_i d hd

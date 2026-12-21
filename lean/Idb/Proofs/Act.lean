@@ -60,7 +60,8 @@ inductive Act (p : Prog) (o : Opts) (C : Prop) (E : Option Err) (S S' : Stores) 
       Act p o C E S S' x T L { x with startQueued := true } (T ++ [.start x.id]) L
   | start {T L} (before : List (Nat × Store)) : x.cleanup = false →
       before = [] ∨ (∃ d, p.txs[x.id]? = some d ∧ before.map (·.1) = d.scope) →
-      (∀ d, p.txs[x.id]? = some d → d.rw = true → before = d.scope.map fun n => (n, getStore S n)) → S' = S →
+      (∀ d, p.txs[x.id]? = some d → d.rw = true → before = d.scope.map fun n => (n, getStore S n)) →
+      (∀ d, p.txs[x.id]? = some d → d.rw = false → before = []) → S' = S →
       Act p o C E S S' x (.start x.id :: T) L { x with started := true, before } T L
   | deliver {T L} (r res) : x.cleanup = false → Act p o C E S S' x (.deliver x.id r res :: T) L (x.delivered r) T L
   | complete {T L} : x.cleanup = false →

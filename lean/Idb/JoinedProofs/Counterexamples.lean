@@ -92,9 +92,9 @@ theorem reachable_mem {p o stores L} (hi : L.contains (init p stores) = true) (h
     have := List.all_eq_true.1 hc _ (List.elem_iff.1 ih)
     exact List.all_eq_true.1 this _ hw
 
+set_option maxHeartbeats 0 in
 /-- Without `cleanupOnlyActive`, the two ways of undoing differ: in `abortingTwice`, putting back `a`'s copy erases
 `b`'s write, and undoing `a`'s changes (none) does not. -/
-set_option maxHeartbeats 0 in
 theorem not_sameUndo {o : Opts} (h : o.cleanupOnlyActive = false) : ¬ SameUndo o := by
   intro hn
   obtain ⟨a, b, c, d, e, f⟩ := o; cases h

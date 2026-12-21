@@ -9,3 +9,7 @@ import Idb.Proofs.AbortRestores
 import Idb.Proofs.Counterexamples
 import Idb.Proofs.Needs
 import Idb.DataProofs
+import Idb.Joined
+import Idb.JoinedStatements
+import Idb.JoinedProofs.Part3
+import Idb.JoinedProofs.Counterexamples
