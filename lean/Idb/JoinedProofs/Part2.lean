@@ -410,4 +410,95 @@ structure DInv (p : Prog) (o : Opts) (S0 : Stores) (w : World) : Prop where
   own : ∀ t x a n, w.tx t = some x → Live x (w.tasksOf t) (w.endingsOf t) → p.txs[t]? = some a → a.rw = true →
     n ∈ a.scope → getStore (undone o x w.stores) n = getStore (replay p S0 ((w.ranBut t).map (·.1))).1 n
 
+/-- The part of `DInv` about the data. -/
+def Data3 (p : Prog) (o : Opts) (S0 : Stores) (w : World) : Prop :=
+  Same w.stores (replay p S0 (w.ran.map (·.1))).1 ∧ (replay p S0 (w.ran.map (·.1))).2 = w.ran ∧
+  ∀ t x a n, w.tx t = some x → Live x (w.tasksOf t) (w.endingsOf t) → p.txs[t]? = some a → a.rw = true →
+    n ∈ a.scope → getStore (undone o x w.stores) n = getStore (replay p S0 ((w.ranBut t).map (·.1))).1 n
+
+theorem tx_of_ids {w : World} (hn : w.ids.Nodup) {t} (h : t ∈ w.ids) : ∃ x, w.tx t = some x := by
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h
+  exact ⟨x, mem_tx hn hx⟩
+
+theorem calm_case {p o S0 w w'} (h : DInv p o S0 w) (g : Good p o w w') (hs : w'.stores = w.stores)
+    (hold : ∀ t x, w.tx t = some x → ∃ x', w'.tx t = some x' ∧ Calm p w x x')
+    (hnew : ∀ t, w.tx t = none → w'.tx t = none ∨ w'.tx t = some { id := t }) : Data3 p o S0 w' := by
+  obtain ⟨l, hl⟩ := g.ids
+  have hseg : ∀ t ∈ w.ids, seg w' t = seg w t := fun t ht => by
+    obtain ⟨x, hx⟩ := tx_of_ids h.j.inv.nodup ht
+    obtain ⟨x', hx', c⟩ := hold t x hx
+    rw [seg_some hx, seg_some hx', c.1]
+  have hseg' : ∀ t, t ∉ w.ids → seg w' t = [] := fun t ht => by
+    cases hx : w.tx t with
+    | some x => exact absurd (tx_ids hx) ht
+    | none => rcases hnew t hx with e | e <;> simp [seg, e]
+  obtain ⟨hr, hrb⟩ := ran_congr g.nodup hl hseg hseg'
+  refine ⟨by rw [hs, hr]; exact h.same, by rw [hr]; exact h.res, fun t x' a n hx' hlv ha hrw hn => ?_⟩
+  rw [hs, hrb t]
+  cases hx : w.tx t with
+  | none =>
+    rcases hnew t hx with e | e <;> rw [e] at hx' <;> cases hx'
+    exact absurd hlv.1 (by simp)
+  | some x =>
+    obtain ⟨x2, hx2, c⟩ := hold t x hx
+    cases hx2.symm.trans hx'
+    obtain ⟨x3, hx3, -, ax⟩ := g.act t x hx
+    cases hx3.symm.trans hx'
+    obtain ⟨c1, c2, c3, c4⟩ := c
+    have k := h.j.inv.tx t x hx
+    have b := h.j.books t x hx
+    have same_case : x'.journal = x.journal → x'.before = x.before → x'.started = x.started →
+        getStore (undone o x' w.stores) n = getStore (replay p S0 ((w.ranBut t).map (·.1))).1 n := fun e1 e2 e3 => by
+      rw [undone_eq e1 e2]
+      exact h.own t x a n hx (hlv.back ax (e3 ▸ hlv.1) (by rw [c3]; exact id)) ha hrw hn
+    rcases c4 with ⟨e1, e2, e3⟩ | ⟨e0, e1, e2, e3⟩ | ⟨e1, e2, e3⟩
+    · exact same_case e1 e2 e3
+    · have hran := (b.new e0).1
+      have hj0 := (b.new e0).2
+      rw [ranBut_nil (by rw [seg_some hx, hran]), ← (h.same n).1]
+      unfold undone; split
+      · simp [e2, hj0, undo]
+      · rw [e3]; cases tx_id hx; simp only [snapshot, ha, hrw, ite_true]; exact (restore_copy a.scope Same.rfl n).1
+    · have direct : x.placed = [] →
+          getStore (undone o x' w.stores) n = getStore (replay p S0 ((w.ranBut t).map (·.1))).1 n := fun hpl => by
+        rw [ranBut_nil (by rw [seg_some hx, ran_nil b hpl]), undone_nil e1 e2]; exact (h.same n).1
+      rcases hlv.2.2 with ⟨hT, -⟩ | hpl
+      · rcases ax.clears k b e1 e2 with ⟨f1, f2⟩ | hc | hd
+        · exact same_case f1 f2 e3
+        · rw [ax.id_eq, tx_id hx] at hT; rw [tx_id hx] at hc; exact absurd hc hT
+        · exact absurd (Or.inr hd) hlv.2.1
+      · exact direct (c3 ▸ hpl)
+
+/-- A step that changes no stores and no segments, and only undo-relevant nothing. -/
+theorem quiet_case {p o S0 w w'} (h : DInv p o S0 w) (g : Good p o w w') (hs : w'.stores = w.stores)
+    (hseg : ∀ t, seg w' t = seg w t)
+    (hx : ∀ t x', w'.tx t = some x' → ∃ x, w.tx t = some x ∧ x'.journal = x.journal ∧ x'.before = x.before ∧
+      x'.started = x.started ∧ (x'.placed = [] → x.placed = [])) : Data3 p o S0 w' := by
+  obtain ⟨l, hl⟩ := g.ids
+  have hseg' : ∀ t, t ∉ w.ids → seg w' t = [] := fun t ht => by
+    rw [hseg]; cases hx : w.tx t with
+    | some x => exact absurd (tx_ids hx) ht
+    | none => simp [seg, hx]
+  obtain ⟨hr, hrb⟩ := ran_congr g.nodup hl (fun t _ => hseg t) hseg'
+  refine ⟨by rw [hs, hr]; exact h.same, by rw [hr]; exact h.res, fun t x' a n hx' hlv ha hrw hn => ?_⟩
+  rw [hs, hrb t]
+  obtain ⟨x, hx0, e1, e2, e3, e4⟩ := hx t x' hx'
+  obtain ⟨x3, hx3, -, ax⟩ := g.act t x hx0
+  cases hx3.symm.trans hx'
+  rw [undone_eq e1 e2]
+  exact h.own t x a n hx0 (hlv.back ax (e3 ▸ hlv.1) e4) ha hrw hn
+
+theorem place_case {p o S0 w w'} (h : DInv p o S0 w) (g : Good p o w w') {r} {d : ReqDef} {x} (hx : w.tx d.tx = some x)
+    (hs : w'.stores = w.stores)
+    (hv : ∀ t, w'.tx t = if t = d.tx then some { x with reqs := x.reqs ++ [{ id := r }], placed := x.placed ++ [r] } else w.tx t) :
+    Data3 p o S0 w' := by
+  refine quiet_case h g hs (fun t => ?_) fun t x' hx' => ?_
+  · unfold seg; rw [hv]
+    by_cases e : t = d.tx
+    · subst e; simp [hx]
+    · simp only [e, ite_false]
+  · rw [hv] at hx'; split at hx'
+    · rename_i e; subst e; cases hx'; exact ⟨x, hx, rfl, rfl, rfl, by simp⟩
+    · exact ⟨x', hx', rfl, rfl, rfl, id⟩
+
 end Idb.Tx
