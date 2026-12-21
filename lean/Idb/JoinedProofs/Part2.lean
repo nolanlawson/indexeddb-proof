@@ -260,4 +260,154 @@ theorem Full.act {p o C E S S' x T L x' T' L'} (h : Full p x T L) (k : TxOk p o 
     | exact h hs hd hT hL td htd hrw
     | (simp only [Tx.committed, Tx.delivered, Tx.executed] at hs hd ⊢; exact h hs hd hT hL td htd hrw)
 
+/-! ## Facts about one transaction, from the invariants -/
+
+/-- A transaction that may still be undone, and whose changes no one else can see. -/
+def Live (x : Tx) (T : List Task) (L : List Ev) : Prop :=
+  x.started = true ∧ ¬ Over x ∧ ((Task.complete x.id ∉ T ∧ Ev.complete x.id ∉ L) ∨ x.placed = [])
+
+theorem Live.back {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L') (h : Live x' T' L')
+    (hs : x.started = true) (hp : x'.placed = [] → x.placed = []) : Live x T L := by
+  obtain ⟨-, h2, h3⟩ := h
+  refine ⟨hs, fun ho => h2 (ho.act a), ?_⟩
+  rcases h3 with ⟨h3, h4⟩ | h3
+  · left
+    refine ⟨fun c => ?_, fun c => ?_⟩ <;>
+    · rcases a.complete_mono (by first | exact .inl c | exact .inr c) with c' | c'
+      · exact h3 c'
+      · exact h4 c'
+  · exact .inr (hp h3)
+
+/-- The requests of a transaction: their definitions belong to it and are in its scope. -/
+theorem ran_kinds {p o x T L} (hS : p.Scoped) (b : Books p o x T L) {r} (hr : r ∈ x.ran.map (·.1)) :
+    ∃ d td, p.reqs[r]? = some d ∧ d.tx = x.id ∧ p.txs[x.id]? = some td ∧ d.store ∈ td.scope ∧
+      (td.rw = true ∨ Backend.isRead d.op = true) := by
+  have hp : r ∈ x.placed := by
+    cases hd : x.dead
+    · rw [b.live hd]; exact List.mem_append_left _ hr
+    · simp [(b.dead hd).1] at hr
+  obtain ⟨d, td, h1, h2, h3, h4⟩ := b.kinds r hp
+  exact ⟨d, td, h1, h2, h3, hS d (List.mem_of_getElem? h1) td (h2 ▸ h3), h4⟩
+
+theorem journal_scope {p o x T L} (hS : p.Scoped) (b : Books p o x T L) {c} (hc : c ∈ x.journal) :
+    ∃ td, p.txs[x.id]? = some td ∧ td.rw = true ∧ c.1 ∈ td.scope := by
+  obtain ⟨r, hr, d, td, h1, h2, h3, h4⟩ := b.journal c hc
+  obtain ⟨d', td', h1', h2', h3', -⟩ := b.kinds r hr
+  cases h1.symm.trans h1'
+  exact ⟨td, h2, h3, h4 ▸ hS d (List.mem_of_getElem? h1) td (h2' ▸ h2)⟩
+
+theorem before_scope {p o x T L} (k : TxOk p o x T L) (e : Extra p o x) {c} (hc : c ∈ x.before) :
+    ∃ td, p.txs[x.id]? = some td ∧ td.rw = true ∧ c.1 ∈ td.scope := by
+  rcases k.before with h | ⟨td, h1, h2⟩
+  · simp [h] at hc
+  · refine ⟨td, h1, ?_, h2 ▸ List.mem_map_of_mem hc⟩
+    cases hw : td.rw
+    · simp [e.roBefore td h1 hw] at hc
+    · rfl
+
+/-- Undoing only touches the stores a transaction may write. -/
+theorem undone_other {p o x T L} (hS : p.Scoped) (b : Books p o x T L) (k : TxOk p o x T L) (e : Extra p o x) {S n}
+    (h : ∀ td, p.txs[x.id]? = some td → td.rw = true → n ∉ td.scope) : getStore (undone o x S) n = getStore S n := by
+  unfold undone; split
+  · exact undo_other fun c hc e' => by
+      obtain ⟨td, h1, h2, h3⟩ := journal_scope hS b hc
+      exact h td h1 h2 (e' ▸ h3)
+  · exact restore_other fun c hc e' => by
+      obtain ⟨td, h1, h2, h3⟩ := before_scope k e hc
+      exact h td h1 h2 (e' ▸ h3)
+
+theorem undone_congr {o x S S' n} (h : getStore S n = getStore S' n) (h' : hasStore S n ↔ hasStore S' n) :
+    getStore (undone o x S) n = getStore (undone o x S') n := by
+  unfold undone; split
+  · exact undo_congr h h'
+  · exact restore_congr h h'
+
+theorem undone_hasStore {o x S n} : hasStore (undone o x S) n ↔ hasStore S n := by
+  unfold undone; split
+  · exact undo_hasStore
+  · exact restore_hasStore
+
+theorem undone_nil {o x S} (hj : x.journal = []) (hb : x.before = []) : undone o x S = S := by
+  unfold undone; split
+  · simp [hj, undo]
+  · simp [hb, restore]
+
+/-- Aborting a transaction whose complete event is queued: it never performed anything. -/
+theorem abort_complete {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L') (k : TxOk p o x T L)
+    (b : Books p o x T L) (hd : x.dead = false) (hd' : x'.dead = true) (hc : Task.complete x.id ∈ T ∨ Ev.complete x.id ∈ L) :
+    x.placed = [] := by
+  rcases b.completed hc with ⟨-, hs⟩ | ⟨h, -⟩
+  · obtain ⟨h1, h2, -⟩ := k.completed hc
+    exfalso
+    cases a with
+    | abort _ hp =>
+      rcases hp with hp | hp | ⟨hp, -, q, hq, hr⟩
+      · rcases hs with h | h <;> simp_all
+      · rcases hs with h | h <;> simp_all
+      · have := h2 q hq; simp_all
+    | landAbort _ _ hdm => simp [h1] at hdm
+    | abortCommit _ hp => rcases hs with h | h <;> simp_all
+    | cleanup => simp only [Tx.cleaned] at hd'; split at hd' <;> simp_all
+    | _ => simp_all [Tx.committed, Tx.executed, Tx.delivered]
+  · exact h
+
+/-- Undoing clears what it needs only when the transaction completes or aborts. -/
+theorem Act.clears {p o C E S S' x T L x' T' L'} (a : Act p o C E S S' x T L x' T' L') (k : TxOk p o x T L)
+    (b : Books p o x T L) (hj : x'.journal = []) (hb : x'.before = []) :
+    (x'.journal = x.journal ∧ x'.before = x.before) ∨ Task.complete x.id ∈ T' ∨ x'.dead = true := by
+  cases a with
+  | start bf =>
+    left
+    have hs := k.starts
+    have := x.startQueued.toNat_le
+    cases e : x.started
+    · exact ⟨hj.trans (b.new e).2.symm, hb.trans (k.notStarted e).1.symm⟩
+    · simp [e] at hs; omega
+  | landComplete => right; left; simp
+  | abort | landAbort | abortCommit => right; right; simp [Tx.aborted, Tx.committed]
+  | execute r res j =>
+    left; simp only [Tx.executed, List.append_eq_nil_iff] at hj ⊢; simp [hj.1]
+  | cleanup => left; simp only [Tx.cleaned]; split <;> exact ⟨rfl, rfl⟩
+  | _ => left; exact ⟨rfl, rfl⟩
+
+theorem undone_eq {o x y S} (hj : y.journal = x.journal) (hb : y.before = x.before) : undone o y S = undone o x S := by
+  simp [undone, hj, hb]
+
+theorem tx_ids {w : World} {t x} (h : w.tx t = some x) : t ∈ w.ids := by
+  rw [← tx_id h]; exact List.mem_map_of_mem (tx_mem h)
+
+theorem seg_some {w : World} {t x} (h : w.tx t = some x) : seg w t = x.ran := by simp [seg, h]
+
+theorem ranBut_nil {w : World} {t} (h : seg w t = []) : w.ranBut t = w.ran :=
+  flatMap_congr' fun t' _ => by split <;> simp_all
+
+theorem ran_nil {p o x T L} (b : Books p o x T L) (h : x.placed = []) : x.ran = [] := by
+  cases hd : x.dead
+  · have := b.live hd; rw [h] at this; simpa using (List.append_eq_nil_iff.1 this.symm).1
+  · exact (b.dead hd).1
+
+/-- The segments of a step where only the transactions in `I` change. -/
+theorem ran_congr {w w' : World} {l} (hn : w'.ids.Nodup) (hl : w'.ids = w.ids ++ l) (h : ∀ t ∈ w.ids, seg w' t = seg w t)
+    (h' : ∀ t, t ∉ w.ids → seg w' t = []) : w'.ran = w.ran ∧ ∀ u, w'.ranBut u = w.ranBut u := by
+  rw [hl] at hn
+  have hl' : ∀ t ∈ l, t ∉ w.ids := fun t ht hm => (List.nodup_append.1 hn).2.2 t hm t ht rfl
+  refine ⟨?_, fun u => ?_⟩
+  · unfold World.ran; rw [hl]
+    exact flatMap_ext_nil _ _ h fun t ht => h' t (hl' t ht)
+  · unfold World.ranBut; rw [hl]
+    refine flatMap_ext_nil _ _ (fun t ht => by rw [h t ht]) fun t ht => ?_
+    split
+    · rfl
+    · exact h' t (hl' t ht)
+
+structure DInv (p : Prog) (o : Opts) (S0 : Stores) (w : World) : Prop where
+  j : JInv p o w
+  extra : ∀ t x, w.tx t = some x → Extra p o x
+  full : ∀ t x, w.tx t = some x → Full p x (w.tasksOf t) (w.endingsOf t)
+  excl : Excl p w
+  same : Same w.stores (replay p S0 (w.ran.map (·.1))).1
+  res : (replay p S0 (w.ran.map (·.1))).2 = w.ran
+  own : ∀ t x a n, w.tx t = some x → Live x (w.tasksOf t) (w.endingsOf t) → p.txs[t]? = some a → a.rw = true →
+    n ∈ a.scope → getStore (undone o x w.stores) n = getStore (replay p S0 ((w.ranBut t).map (·.1))).1 n
+
 end Idb.Tx
