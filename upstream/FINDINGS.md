@@ -1,19 +1,20 @@
 # Findings, ready for review
 
-Nothing here has been filed. Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
+Filed so far: B1 (Mozilla 2108591). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
 
 ## Browser bugs
 
-### B1. Firefox: a transaction with a failed request commits after `commit()` — file it
+### B1. Firefox: a transaction with a failed request commits after `commit()` — FILED
+Filed as [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591) on 21 December 2026.
 `put(a); add(duplicate); put(b); commit()` fires `complete` and keeps both puts. The spec, Chromium and WebKit abort and keep nothing.
 - Spec: the commit steps abort this program on every possible timing, also read literally. (The note on `commit()` says so too, but it is not normative.)
 - When `commit()` is called in a success handler just after the failing `add()`, Firefox completes too, but the text allows that: see S3.
 - Cause (read in the source, not tested with a patch): `ActorsParent.cpp`, `CommitOrAbort` compares the last failed request with the last request before the commit, for equality, so an earlier failure is ignored. `IDBTransaction.cpp`, `SendCommit` is also off by one when `commit()` is called in one of the transaction's own handlers.
 - WPT misses it because the failing `add()` in `idb-explicit-commit.any.js` is the last request.
 - Found by: random programs compared with the Lean model.
-- Known? No match. Closest: Mozilla 1833219 (partial commit, but caused by a nested event loop), 2080749 (requests after a quota error), and closed intermittent failures of the WPT test (1609104, 1609957, 1611597, 1738619, 1738620, 1747554).
+- Known? No match. Closest: Mozilla 1833219 (partial commit, but an automatic one that comes too early, caused by a nested event loop; its pending patch D326545 does not touch the check blamed here), 2080749 (requests after a quota error), and closed intermittent failures of the WPT test (1609104, 1609957, 1611597, 1738619, 1738620, 1747554).
 - Draft test: `wpt/idb-explicit-commit-pending-failure.any.js`.
 
 ### B2. WebKit: an index cursor returns old records again after a change to the store — file it
