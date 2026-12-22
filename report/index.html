@@ -101,8 +101,27 @@ s.add("dup", 1).onerror = () =&gt; tx.commit();   // key 1 exists, so add() fail
 <table class="stack" style="margin-top:6px"><caption>What happens, 20 runs of each, the same every time</caption>
 <thead><tr><th>The <code>onerror</code> handler</th><th>Words</th><th>Steps</th><th>Chromium</th><th>Firefox</th><th>WebKit</th></tr></thead><tbody id="oe"></tbody></table>
 <h3>Which one is right?</h3>
-<p>We can’t tell from the text, and the browsers split. The words, WebKit, and a related agreement in 2018 (<a href="https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869">#242</a>, that <code>commit()</code> shouldn’t let an earlier failure slip by) point one way. The steps, Chromium and Firefox point the other. WebKit’s source aborts here on purpose. So we list this as a question for the spec editors, not as a bug in any browser. The answer decides which browsers need a fix.</p>
-<p>It also decides how strong a guarantee the spec gives. Under the words, we proved “a failure nobody handled means no commit”. Under the steps, only a weaker rule holds, which leaves out every case where <code>commit()</code> was called.</p>
+<p>The text doesn’t settle it, and the browsers split. Some evidence and arguments:</p>
+<ul>
+<li><strong>The steps are what browsers implement</strong>, and two engines with most of the market follow them.</li>
+<li><strong>The people who designed <code>commit()</code> wanted the abort.</strong> In <a href="https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869">a 2018 comment on #242</a>, its author and two Chromium IndexedDB engineers agreed that a transaction commits only if, “at the time the backend receives a commit signal”, every error on its requests has “been handled in onerror events”. Otherwise it aborts. When <code>commit()</code> comes before <code>preventDefault()</code>, the error isn’t handled yet. That phrase could also mean only that script saw the error, though.</li>
+<li><strong>WebKit does this on purpose.</strong> Its <code>commit()</code> first asks whether the error event being dispatched will abort the transaction, and if so does nothing.</li>
+<li><strong>The steps give one failure two outcomes.</strong> In all three browsers, <code>add(dup); tx.commit();</code> aborts. Moving the <code>commit()</code> into <code>onerror</code> makes Chromium and Firefox save. Only WebKit treats both the same way.</li>
+<li><strong>Hardly any page can depend on it.</strong> In Chrome’s use counters, IndexedDB writes happen on about 0.23% of page loads. <code>commit()</code> isn’t among the features above about 0.016%, the part of the list we read, and we didn’t find its exact counter. Few pages would call it inside <code>onerror</code> without <code>preventDefault()</code>.</li>
+<li><strong>WPT already accepts exceptions being ignored after <code>commit()</code></strong> (<code>idb-explicit-commit-throw.any.js</code>). So the steps ignoring an exception in the same handler is not an argument against them.</li></ul>
+<table style="margin-top:10px"><caption>The two ways to resolve it</caption>
+<thead><tr><th></th><th>Keep the steps: change the words</th><th>Follow the 2018 rule: change the steps</th></tr></thead><tbody>
+<tr><td>Change to the spec</td><td>One sentence in the lifetime section, such as “…not handled by script, unless <code>commit()</code> was called while its error event was being dispatched”</td><td>About one step. For example, in <code>commit()</code>: if an error event is being dispatched at one of the transaction’s requests and hasn’t been canceled, do nothing, as WebKit does</td></tr>
+<tr><td>Algorithms change?</td><td>No</td><td>Yes, so the change needs closer review</td></tr>
+<tr><td>Browsers to change</td><td>WebKit</td><td>Chromium and Firefox</td></tr>
+<tr><td>Same outcome whether <code>commit()</code> comes before the error or inside its handler?</td><td>No</td><td>Yes</td></tr>
+<tr><td>Matches what the designers agreed in 2018?</td><td>No, as we read it</td><td>Yes</td></tr>
+<tr><td>Guarantee we can prove</td><td>Weaker: “a failure nobody handled means no commit, unless <code>commit()</code> was called”</td><td>The full rule: “a failure nobody handled means no commit”</td></tr>
+<tr><td>Odd corner case</td><td>An exception thrown after <code>commit()</code> in the handler is ignored</td><td>A <code>commit()</code> that did nothing leaves the transaction open for more requests</td></tr>
+</tbody></table>
+<h3>Our recommendation: keep the steps and change the words</h3>
+<p>Almost no page depends on this either way, so compatibility doesn’t decide it. What decides it is which change is easier to agree on. Changing the words is one sentence, changes no algorithm, and needs one engine to change, not two. The cost is a less consistent rule and a weaker guarantee. The spec issue should say so, and quote the 2018 agreement, so that the editors choose knowingly. If they prefer the 2018 rule, it is also a small change.</p>
+<p class="note">Our model has the 2018 rule as a switch. With it on, we proved the full rule; under the steps, the weaker one.</p>
 </section>
 
 <section class="band" id="bugs"><h2>Three browser bugs worth filing now</h2>
@@ -313,7 +332,7 @@ $('todo',[
 ['`commit()` steps contradict their own note on later requests','Spec','Not found','File'],
 ['Next `open()` may run during an upgrade','Spec','Not found','File'],
 ['The key `[x, x]` is rejected','Spec','Not found','File'],
-['`commit()` in `onerror` aborts (<a href="#onerror">the spec answers this twice</a>)','Spec','Not found','Ask the spec editors which answer is meant'],
+['`commit()` in `onerror`: <a href="#onerror">the spec answers this twice</a>','Spec, then WebKit','Not found','File as a spec inconsistency; we recommend changing the words'],
 ['`tx.error` set after `abort()`','Chromium','Not found','File, low priority'],
 ['A failure just before `commit()` can be missed','Spec','Yes: agreed in <a href="https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869">#242</a> in 2018, never written down','File, citing that'],
 ['Wrong `tx.error` after a failed `commit()`','All three','Partly: '+moz(1707986)+' for full storage','Comment there; WebKit has no report'],

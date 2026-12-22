@@ -40,6 +40,8 @@ Expected ConstraintError. Firefox AbortError, WebKit null. Chromium is right, ex
 
 ### B5. WebKit: `commit()` in an `onerror` handler aborts the transaction — ask first
 `add(duplicate).onerror = () => tx.commit()` completes per spec and in Chromium and Firefox; WebKit aborts. The WebKit source does this on purpose, and the spec behaviour surprises people too: `commit()` here cancels the abort. It may be better to raise it with the spec (see S1).
+
+**Update, 21 Dec 2026:** treat this as a spec inconsistency first: the lifetime prose ("not handled by script") and the 2018 agreement in #242 say abort, while "fire an error event" says commit. WebKit's `IDBTransaction::commit()` deliberately ignores the call when `willAbortTransactionAfterDispatchingEvent()`. `add(dup); commit()` aborts in all three browsers. Recommendation: change the prose to match the steps (one sentence, one engine to change), and quote the 2018 agreement in the issue. Then this becomes a WebKit bug. Our user will file it; see the report's section "commit() in onerror".
 - Known? No match.
 
 ### B6. Chromium: `transaction.error` is set after an explicit `abort()` in `onerror` — minor
