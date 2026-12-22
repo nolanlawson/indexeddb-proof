@@ -1,6 +1,6 @@
 # Findings, ready for review
 
-Filed so far: B1 (Mozilla 2108591). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
+Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
 
@@ -17,7 +17,8 @@ Filed as [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591)
 - Known? No match. Closest: Mozilla 1833219 (partial commit, but an automatic one that comes too early, caused by a nested event loop; its pending patch D326545 does not touch the check blamed here), 2080749 (requests after a quota error), and closed intermittent failures of the WPT test (1609104, 1609957, 1611597, 1738619, 1738620, 1747554).
 - Draft test: `wpt/idb-explicit-commit-pending-failure.any.js`.
 
-### B2. WebKit: an index cursor returns old records again after a change to the store — file it
+### B2. WebKit: an index cursor returns old records again after a change to the store — FILED
+Filed as [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283) on 22 December 2026.
 With index records 1/1 1/2 2/3 3/4 4/5, one `cursor.update()` at 1/1 that changes no key gives 1/1 1/2 2/3 **1/2** 3/4 **1/2** 4/5 **1/2**. A `put`, `delete` or `update` triggers it if records **with the same index key** are still to come. It is not seen if every record is updated, if index keys are unique, or with `prevunique` (`node ../review/webkit-trigger.mjs`). Object store cursors are not affected.
 - **Only with on-disk (SQLite) storage.** WebKit's in-memory store has its own cursor code and gives the right answer. In GNOME Web 46.5 and 49.2 (both WebKitGTK 2.52.6) the bug shows in a normal window over `http://` and `file://`, but not in an incognito window or in a cross-site iframe, as in many online code playgrounds. Playwright's default WebKit profile does show it. Not yet checked in Safari.
 - Spec: "iterate a cursor" only finds records after the current position.
