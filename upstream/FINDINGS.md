@@ -1,6 +1,6 @@
 # Findings, ready for review
 
-Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
+Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
 
@@ -27,7 +27,8 @@ With index records 1/1 1/2 2/3 3/4 4/5, one `cursor.update()` at 1/1 that change
 - Known? No match. Closest, to cite when filing: 178995 and 192987 (both open; records *skipped* after `update()`, and both repros now pass), 178380 and 190917/207437 (the same symptom; the fix added this statement), 319640 (unique cursor on an empty range).
 - Draft test: `wpt/idbcursor-index-changed-while-iterating.any.js`.
 
-### B3. Firefox: `advance(n)` counts duplicates on `nextunique` and `prevunique` cursors — file it
+### B3. Firefox: `advance(n)` counts duplicates on `nextunique` and `prevunique` cursors — FILED
+Filed as [Mozilla 2109082](https://bugzilla.mozilla.org/show_bug.cgi?id=2109082) on 22 December 2026.
 With index records 1/1 2/2 2/3 3/4, `advance(2)` from 1/1 on a `nextunique` cursor gives 2/3: not the second key, and not the first record of its key either. Expected 3/4.
 - Spec: "iterate a cursor" repeats its find step `count` times, and for the unique directions each one moves to another key.
 - Cause (read in the source): `ActorsParent.cpp`, `ContinueOp::DoDatabaseWork` steps over `count` rows without comparing keys.
