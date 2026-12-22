@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>chromium-cursor-misses-new-record</title>
+<p>Expected: seen: [1,2,3,4,5]</p>
+<pre id="display"></pre>
+<script>
+const req = indexedDB.open('' + Math.random())
+req.onupgradeneeded = () => {
+  const store = req.result.createObjectStore('a', { keyPath: 'id' })
+  for (let id = 1; id <= 4; id++) store.add({ id })
+}
+req.onsuccess = () => {
+  const db = req.result
+  const store = db.transaction('a', 'readwrite').objectStore('a')
+  const seen = []
+  store.openCursor().onsuccess = (e) => {
+    const cursor = e.target.result
+    if (cursor) {
+      seen.push(cursor.key)
+      if (cursor.key === 4) store.put({ id: 5 }) // on the last record, add one after it
+      cursor.continue()
+    } else {
+      display.innerHTML = 'seen: ' + JSON.stringify(seen)
+      db.close()
+    }
+  }
+}
+</script>

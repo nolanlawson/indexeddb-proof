@@ -1,6 +1,5 @@
-import { start } from "./pages.mjs";
+import { BROWSERS, start } from "./pages.mjs";
 import { createServer } from "node:http";
-export const BROWSERS = ["chromium", "firefox", "webkit"];
 
 // Runs in the page. Gives one trace per program, in the oracle's notation.
 export async function runAll({ programs, wait, name }) {

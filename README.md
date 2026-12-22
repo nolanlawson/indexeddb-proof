@@ -2,7 +2,7 @@
 
 An experiment on IndexedDB: a model of the W3C spec in Lean 4, theorems about it, and comparisons with Chromium, Firefox, WebKit and WPT.
 
-- `upstream/FINDINGS.md`: the bugs found, how, and whether they were already known. **Nothing has been filed.**
+- `upstream/FINDINGS.md`: the bugs found, how, and whether they were already known. `upstream/TRACKER.md`: what is filed and what is left.
 - `lean/Idb/Tx.lean`, `Data.lean`, `Connections.lean`: the model. `Statements.lean`, `Proofs/`, `DataProofs/`: the theorems.
 - `differential/`: random programs, compared with real browsers.
 - `node/`: an IndexedDB for Node that runs on the Lean model, and a WPT runner.

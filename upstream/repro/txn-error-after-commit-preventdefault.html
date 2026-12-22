@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>txn-error-after-commit-preventdefault</title>
+<p>Expected: abort, error: ConstraintError</p>
+<pre id="display"></pre>
+<script>
+const req = indexedDB.open('' + Math.random())
+req.onupgradeneeded = () => {
+  const store = req.result.createObjectStore('a')
+  store.add('foo', 1)
+}
+req.onsuccess = () => {
+  const db = req.result
+  const txn = db.transaction('a', 'readwrite')
+  const store = txn.objectStore('a')
+  txn.oncomplete = txn.onabort = (e) => {
+    display.innerHTML = e.type + ', error: ' + (txn.error && txn.error.name)
+    db.close()
+  }
+  store.add('bar', 1).onerror = (e) => e.preventDefault()
+  txn.commit()
+}
+</script>

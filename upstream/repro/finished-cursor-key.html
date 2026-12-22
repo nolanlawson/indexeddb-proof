@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>finished-cursor-key</title>
+<p>Expected: key: undefined, primaryKey: undefined</p>
+<pre id="display"></pre>
+<script>
+const req = indexedDB.open('' + Math.random())
+req.onupgradeneeded = () => {
+  const store = req.result.createObjectStore('a')
+  store.add('foo', 1)
+}
+req.onsuccess = () => {
+  const db = req.result
+  let cursor
+  db.transaction('a').objectStore('a').openCursor().onsuccess = (e) => {
+    if (e.target.result) {
+      cursor = e.target.result
+      cursor.continue()
+    } else {
+      display.innerHTML = 'key: ' + cursor.key + ', primaryKey: ' + cursor.primaryKey
+      db.close()
+    }
+  }
+}
+</script>

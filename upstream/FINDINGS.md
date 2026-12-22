@@ -1,4 +1,6 @@
-# Findings, ready for review
+# Findings
+
+What is filed and what is left: [TRACKER.md](TRACKER.md).
 
 Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
@@ -55,6 +57,27 @@ Expected null ("abort()" sets no error). Known? No match.
 Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finished-cursor.mjs`.
 - Found by: proof work. Checking the model against the text for the theorem "`advance(n)` equals n times `continue()`" led to S6, and running that in browsers led here. The random tests drop a cursor once it is finished, so they could not see it.
 - Known? **Yes, as an old bug marked fixed**: Chromium 40660722 (2011, fixed 2012), "Attributes for a cursor 'run past the end' should be undefined". Today's build does it again, or still. No open bug found.
+
+### B8. Chromium: a cursor misses a record added after the last one — file it
+Walk 4 records and, at the last one, `put()` a record after it. `continue()` then says the cursor is finished. The spec, Firefox and WebKit return the new record.
+- Only with the on-disk LevelDB backend, which is the default. Correct on SQLite, in memory or on disk (`--enable-features=IdbSqliteBackingStore`).
+- Object store and index cursors, all four directions. Seen with 4-7 and 9-14 records, not with 2, 3 or 8. Adding the record one step earlier works, and so does `advance(1)` for every step.
+- Cause (read in the source, not tested with a patch): from the third `continue()` the renderer prefetches. If that reaches the end, the backend sets `reached_end_during_prefetch_`. A `put()` should undo the prefetch, but [`ResetPrefetchCache`](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/third_party/blink/renderer/modules/indexeddb/idb_cursor.cc#L668-L680) returns early when the prefetched records are all used, so the backend is never told and [still believes it is at the end](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/cursor.cc#L314-L317). With 8 records the prefetch of 5 ends exactly on the last one without noticing the end, which fits. Why SQLite is not affected was not looked into.
+- Found by: random programs compared with the Lean model, seed 301957 of `data.mjs ... cursor`, once Chromium was run on disk.
+- Known? No match in the Chromium tracker's search or on the web. Closest: 40346346 (2014), a different order of events in the same prefetch code.
+
+## Chromium's storage backends
+
+Chromium keeps in-memory contexts in SQLite and, by default, on-disk ones in LevelDB (`GetSqliteRolloutStage` in `bucket_context.cc`, the same in 161 and main). Playwright's default context is in memory, so **the fuzzing up to 21 December 2026 tested Chromium's SQLite backend and never LevelDB**.
+On 22 December 2026 we ran Canary 162.0.8233.0 (SQLite 3.55.0) on all three: 18,000 data programs and 8,000 transaction programs each, with the backend checked from the files on disk.
+
+| | Data programs that differ | Transactions: only `tx.error` differs | Transactions: anything else |
+|---|---|---|---|
+| SQLite in memory | 0 | 87 | 0 |
+| SQLite on disk | 0 | 87 | 0 |
+| LevelDB on disk | 1 (B8) | 86 | 0 |
+
+Left out, as in the report: event order between transactions, and `abort()` refused on an idle, blocked transaction. The `tx.error` differences are B4 and B6.
 
 ## Spec problems
 
