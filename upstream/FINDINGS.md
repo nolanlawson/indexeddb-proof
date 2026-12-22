@@ -19,6 +19,7 @@ Filed as [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591)
 
 ### B2. WebKit: an index cursor returns old records again after a change to the store — file it
 With index records 1/1 1/2 2/3 3/4 4/5, one `cursor.update()` at 1/1 that changes no key gives 1/1 1/2 2/3 **1/2** 3/4 **1/2** 4/5 **1/2**. A `put`, `delete` or `update` triggers it if records **with the same index key** are still to come. It is not seen if every record is updated, if index keys are unique, or with `prevunique` (`node ../review/webkit-trigger.mjs`). Object store cursors are not affected.
+- **Only with on-disk (SQLite) storage.** WebKit's in-memory store has its own cursor code and gives the right answer. In GNOME Web 46.5 and 49.2 (both WebKitGTK 2.52.6) the bug shows in a normal window over `http://` and `file://`, but not in an incognito window or in a cross-site iframe, as in many online code playgrounds. Playwright's default WebKit profile does show it. Not yet checked in Safari.
 - Spec: "iterate a cursor" only finds records after the current position.
 - Cause (read in the source, not tested with a patch): `SQLiteIDBCursor::internalFetchNextRecord` steps `m_preIndexStatement` (remaining records with the same key) before the main statement on every fetch, also after it returned `SQLITE_DONE`. SQLite restarts a finished statement when it is stepped again.
 - Found by: random programs compared with the Lean model.
