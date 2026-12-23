@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>B9-slice-stored-whole-worker</title>
+<p>Expected: 234</p>
+<pre id="display"></pre>
+<script>
+const name = 'B9-' + Math.random()
+
+// Runs in a worker, so that the original blob is gone once the worker is terminated
+function write(name) {
+  const req = indexedDB.open(name)
+  req.onupgradeneeded = () => {
+    req.result.createObjectStore('a').put(new Blob(['0123456789']).slice(2, 5), 1)
+  }
+  req.onsuccess = () => {
+    req.result.close()
+    postMessage('done')
+  }
+}
+
+const worker = new Worker(URL.createObjectURL(new Blob([`(${write})('${name}')`])))
+worker.onmessage = () => {
+  worker.terminate()
+  const req = indexedDB.open(name)
+  req.onsuccess = () => {
+    req.result.transaction('a').objectStore('a').get(1).onsuccess = async (e) => {
+      display.textContent = await e.target.result.text()
+    }
+  }
+}
+</script>
