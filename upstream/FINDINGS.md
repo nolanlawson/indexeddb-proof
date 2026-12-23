@@ -40,27 +40,37 @@ With index records 1/1 2/2 2/3 3/4, `advance(2)` from 1/1 on a `nextunique` curs
 - Draft test: `wpt/idbcursor-advance-unique.any.js`.
 
 ### B4. `transaction.error` is wrong after a failure during `commit()`, in all three — comment on known bugs first
+**Chromium backend: both** LevelDB (the on-disk default) and SQLite.
+
 Expected ConstraintError. Firefox AbortError, WebKit null. Chromium is right, except UnknownError if the handler called `preventDefault()`.
 - Known? **Partly.** Mozilla 1707986 (UNCONFIRMED) reports AbortError for quota errors: add this case there. Chromium 40179473 (fixed 2021) was the same symptom for quota; the `preventDefault()` case looks new. WebKit: no match.
 - Draft test: `wpt/idb-explicit-commit-error.any.js`. Its second test also needs #489 fixed.
 
 ### B5. WebKit: `commit()` in an `onerror` handler aborts the transaction — ask first
+Not a Chromium bug: Chromium commits on both LevelDB and SQLite.
+
 `add(duplicate).onerror = () => tx.commit()` completes per spec and in Chromium and Firefox; WebKit aborts. The WebKit source does this on purpose, and the spec behaviour surprises people too: `commit()` here cancels the abort. It may be better to raise it with the spec (see S1).
 
 **Update, 21 Dec 2026:** treat this as a spec inconsistency first: the lifetime prose ("not handled by script") and the 2018 agreement in #242 say abort, while "fire an error event" says commit. WebKit's `IDBTransaction::commit()` deliberately ignores the call when `willAbortTransactionAfterDispatchingEvent()`. `add(dup); commit()` aborts in all three browsers. Recommendation: change the prose to match the steps (one sentence, one engine to change), and quote the 2018 agreement in the issue. Then this becomes a WebKit bug. Our user will file it; see the report's section "commit() in onerror".
 - Known? No match.
 
 ### B6. Chromium: `transaction.error` is set after an explicit `abort()` in `onerror` — minor
+**Chromium backend: both** LevelDB (the on-disk default) and SQLite.
+
 Expected null ("abort()" sets no error). Known? No match.
 
 ### B7. Chromium: a cursor that has run past the end keeps its `key` and `primaryKey` — comment, or file again
+**Chromium backend: both** LevelDB (the on-disk default) and SQLite.
+
 Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finished-cursor.mjs`.
 - Found by: proof work. Checking the model against the text for the theorem "`advance(n)` equals n times `continue()`" led to S6, and running that in browsers led here. The random tests drop a cursor once it is finished, so they could not see it.
 - Known? **Yes, as an old bug marked fixed**: Chromium 40660722 (2011, fixed 2012), "Attributes for a cursor 'run past the end' should be undefined". Today's build does it again, or still. No open bug found.
 
 ### B8. Chromium: a cursor misses a record added after the last one — file it
+**Chromium backend: LevelDB only** (the on-disk default). Correct on SQLite, so also in Incognito.
+
 Walk 4 records and, at the last one, `put()` a record after it. `continue()` then says the cursor is finished. The spec, Firefox and WebKit return the new record.
-- Only with the on-disk LevelDB backend, which is the default. Correct on SQLite, in memory or on disk (`--enable-features=IdbSqliteBackingStore`).
+- SQLite was checked both in memory and on disk (`--enable-features=IdbSqliteBackingStore`).
 - Object store and index cursors, all four directions. Seen with 4-7 and 9-14 records, not with 2, 3 or 8. Adding the record one step earlier works, and so does `advance(1)` for every step.
 - Cause (read in the source, not tested with a patch): from the third `continue()` the renderer prefetches. If that reaches the end, the backend sets `reached_end_during_prefetch_`. A `put()` should undo the prefetch, but [`ResetPrefetchCache`](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/third_party/blink/renderer/modules/indexeddb/idb_cursor.cc#L668-L680) returns early when the prefetched records are all used, so the backend is never told and [still believes it is at the end](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/cursor.cc#L314-L317). With 8 records the prefetch of 5 ends exactly on the last one without noticing the end, which fits. Why SQLite is not affected was not looked into.
 - Found by: random programs compared with the Lean model, seed 301957 of `data.mjs ... cursor`, once Chromium was run on disk.
