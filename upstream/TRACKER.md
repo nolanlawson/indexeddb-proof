@@ -10,8 +10,7 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 
 | | Bug | Harm | Case | Effort | Advice |
 |---|---|---|---|---|---|
-| 1 | **B8, Chromium (LevelDB only):** a cursor misses a record added after the last one | Medium: silently skips data, but only in a narrow case | Strong: spec, Firefox, WebKit and Chromium's SQLite backend agree | Low: one report, clear repro | **File** |
-| 2 | **B7, Chromium (both backends):** a finished cursor keeps its `key` | Low | Strong: Firefox and WebKit agree, and Chromium marked it fixed in 2012 | Low | Optional |
+| 1 | **B7, Chromium (both backends):** a finished cursor keeps its `key` | Low | Strong: Firefox and WebKit agree, and Chromium marked it fixed in 2012 | Low | Optional |
 
 **Probably not worth it**
 
@@ -21,15 +20,6 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 | **B4, all three:** wrong `tx.error` after `commit()` | Three reports and an argument with each vendor, for an error name. The transaction still aborts correctly. If you do only one, WebKit's `null` is the clearest |
 
 **Waiting on the spec:** B5 (`commit()` in `onerror`) and S3 may each show that some browser is wrong. Settle the spec first.
-
-**About LevelDB:** Chromium is moving on-disk storage to SQLite, which would fix B8 by itself. In the source of 22 December 2026 LevelDB is still the default for new and existing data, and we found no date for the switch. Say so in the report and let them decide.
-
-### B8
-- Repro: [B8-cursor-misses-new-record.html](repro/B8-cursor-misses-new-record.html). Expected `[1,2,3,4,5]`, Chromium `[1,2,3,4]`. Doesn't reproduce in Incognito, which uses SQLite.
-- The narrow case: at least 4 records, walked with `continue()`, and the new record is added while on the last one. For example, a queue whose handler adds more work.
-- Spec: [a cursor's position](https://w3c.github.io/IndexedDB/#cursor-position) ([source](https://github.com/w3c/IndexedDB/blob/f9f83f196f8501429282ff1747ebcbe35d41381a/index.bs#L1476-L1486)) says outright that the records may change during iteration, and that the next step returns the lowest key greater than the last. The steps of [iterate a cursor](https://w3c.github.io/IndexedDB/#iterate-a-cursor) agree: they fetch the list of records on every call.
-- Works with 2, 3, 8, 18, 38 and 78 records, out of 2 to 80: prefetching starts on the third `continue()`, in batches of 5, 10, 20 and 40, and the bug needs a batch that runs past the last record.
-- Mention [40346346](https://issues.chromium.org/issues/40346346) (2014), an earlier prefetch bug in the same code.
 
 ### B7
 - Repro: [B7-finished-cursor-key.html](repro/B7-finished-cursor-key.html). Expected both `undefined`, Chromium `1` and `1`.
@@ -68,6 +58,7 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 - B1, Firefox: `commit()` saves a transaction that should abort: [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591)
 - B2, WebKit: an index cursor repeats records after a write: [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283)
 - B3, Firefox: `advance(n)` counts duplicates on unique cursors: [Mozilla 2109082](https://bugzilla.mozilla.org/show_bug.cgi?id=2109082)
+- B8, Chromium (LevelDB only): a cursor misses a record added after the last one: [Chromium 599828640](https://issues.chromium.org/issues/599828640)
 
 ## Later, maybe
 

@@ -4,7 +4,7 @@
 
 **To reproduce a browser bug:** open the file linked at the top of its entry in a normal window. Private windows and online playgrounds hide B2 and B8. The page shows the expected result above the actual one. `node repro/run.mjs` runs them all.
 
-Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
+Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B8 (Chromium 599828640). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
 
@@ -90,12 +90,16 @@ Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finis
 - Found by: proof work. Checking the model against the text for the theorem "`advance(n)` equals n times `continue()`" led to S6, and running that in browsers led here. The random tests drop a cursor once it is finished, so they could not see it.
 - Known? **Yes, as an old bug marked fixed**: Chromium 40660722 (2011, fixed 2012), "Attributes for a cursor 'run past the end' should be undefined". Today's build does it again, or still. No open bug found.
 
-### B8. Chromium: a cursor misses a record added after the last one
+### B8. Chromium: a cursor misses a record added after the last one — FILED
+Filed as [Chromium 599828640](https://issues.chromium.org/issues/599828640) on 22 December 2026.
+
 **Repro:** [B8-cursor-misses-new-record.html](repro/B8-cursor-misses-new-record.html). Expected `[1,2,3,4,5]`. Actual: Chromium `[1,2,3,4]`.
 
 **Chromium backend: LevelDB only** (the on-disk default). Correct on SQLite, so also in Incognito.
 
 Walk 4 records and, at the last one, `put()` a record after it. `continue()` then says the cursor is finished. The spec, Firefox and WebKit return the new record.
+- Spec: [a cursor's position](https://github.com/w3c/IndexedDB/blob/f9f83f196f8501429282ff1747ebcbe35d41381a/index.bs#L1476-L1486) says the records may change during iteration, and the next step returns the lowest key greater than the last.
+- Of 2 to 80 records, only 2, 3, 8, 18, 38 and 78 work: prefetching starts on the third `continue()`, in batches of 5, 10, 20 and 40, and the bug needs a batch that runs past the last record.
 - SQLite was checked both in memory and on disk (`--enable-features=IdbSqliteBackingStore`).
 - Object store and index cursors, all four directions. Seen with 4-7 and 9-14 records, not with 2, 3 or 8. Adding the record one step earlier works, and so does `advance(1)` for every step.
 - Cause (read in the source, not tested with a patch): from the third `continue()` the renderer prefetches. If that reaches the end, the backend sets `reached_end_during_prefetch_`. A `put()` should undo the prefetch, but [`ResetPrefetchCache`](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/third_party/blink/renderer/modules/indexeddb/idb_cursor.cc#L668-L680) returns early when the prefetched records are all used, so the backend is never told and [still believes it is at the end](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/cursor.cc#L314-L317). With 8 records the prefetch of 5 ends exactly on the last one without noticing the end, which fits. Why SQLite is not affected was not looked into.
