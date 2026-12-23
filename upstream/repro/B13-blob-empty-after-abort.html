@@ -4,6 +4,8 @@
 <p>Expected: size: 5, text: hello</p>
 <pre id="display"></pre>
 <script>
+let emptyBlob
+
 const req = indexedDB.open('' + Math.random())
 req.onupgradeneeded = () => req.result.createObjectStore('a')
 req.onsuccess = () => {
@@ -12,7 +14,8 @@ req.onsuccess = () => {
   // Write an empty blob, read it back, then abort
   const tx = db.transaction('a', 'readwrite')
   tx.objectStore('a').put(new Blob([]), 1)
-  tx.objectStore('a').get(1).onsuccess = () => {
+  tx.objectStore('a').get(1).onsuccess = (e) => {
+    emptyBlob = e.target.result
     tx.abort()
 
     // Write a different blob and read it back
