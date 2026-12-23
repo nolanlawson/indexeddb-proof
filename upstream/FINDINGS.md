@@ -165,7 +165,9 @@ No. GNOME Web 49.2 and 46.5 (both WebKitGTK 2.52.6) show B2, B9, B10, B11 and B1
 
 **Safari Technology Preview 27.0** (22627.1.11.19.6, macOS 27.0.1, 22 December 2026) shows B9, B10, B11 and B14 with the same wrong values, in 2 of 2 runs of [safari-check.html](repro/safari-check.html). **It does not show B2.** Released Safari wasn't tested, nor was B15.
 
-Very likely reason for B2: the bug needs `sqlite3_step()` to restart [a query that has finished](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBCursor.cpp#L493-L500). SQLite does that by default, but not if it was built with [`SQLITE_OMIT_AUTORESET`](https://www.sqlite.org/compile.html#omit_autoreset). Then the step gives an error, WebKit logs it, and goes on correctly. On the same Mac, `/usr/bin/sqlite3 :memory: 'PRAGMA compile_options'` lists `OMIT_AUTORESET`. (That is the command-line tool. We didn't check the library Safari loads, or test WebKitGTK with such a build.)
+Very likely reason for B2: the bug needs `sqlite3_step()` to restart [a query that has finished](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBCursor.cpp#L493-L500). SQLite does that by default, but not if it was built with [`SQLITE_OMIT_AUTORESET`](https://www.sqlite.org/compile.html#omit_autoreset). Then the step gives an error, WebKit logs it, and goes on correctly. On the same Mac, `/usr/bin/sqlite3 :memory: 'PRAGMA compile_options'` lists `OMIT_AUTORESET`. (That is the command-line tool. We didn't check the library Safari loads, or test WebKitGTK with such a build.) The user also ran Playwright's WebKit on both systems: B2 shows on Linux, where it loads the system's SQLite 3.46.1 (automatic restart on, checked directly), and not on the Mac.
+
+**Lesson:** Playwright's WebKit on Linux can differ from Safari because of system libraries. Check WebKit storage bugs on a Mac before filing.
 
 ## Chromium's storage backends
 
