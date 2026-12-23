@@ -70,4 +70,4 @@ Fuzz Ladybird and Servo. Test Firefox at its storage limit, and WebKit's blobs a
 ## Testing the repros
 
 Open the files in [`repro/`](repro/) in a normal window, not a private one or an online playground, or run `node repro/run.mjs`.
-Results are from Chromium 161 and 162.0.8233.0 (Canary), Firefox 162.0.1 and Playwright's WebKit 27.2 on Linux, on disk. Chromium's SQLite backend is `--enable-features=IdbSqliteBackingStore`. Safari itself is untested.
+Results are from Chromium 161 and 162.0.8233.0 (Canary), Firefox 162.0.1 and Playwright's WebKit 27.2 on Linux, on disk. Chromium's SQLite backend is `--enable-features=IdbSqliteBackingStore`. The WebKit bugs also show in GNOME Web 49.2 and 46.5. Safari itself is untested: open [safari-check.html](repro/safari-check.html), quit Safari, and open it again.

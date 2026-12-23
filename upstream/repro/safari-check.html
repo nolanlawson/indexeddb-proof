@@ -1,0 +1,119 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IndexedDB check for Safari</title>
+<style>body { font: 16px system-ui; margin: 2em } td, th { padding: 4px 16px 4px 0; text-align: left } .BUG { color: #c00; font-weight: bold }</style>
+<h1>IndexedDB check</h1>
+<p id="display">Running…</p>
+<table id="table"></table>
+<p id="ua"></p>
+<script>
+const NAME = 'safari-check'
+const wait = (r) => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error) })
+const done = (tx) => new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error) })
+const text = (blob) => blob.text().catch((err) => err.name)
+
+// Each test has its own store. write() runs on the first visit, read() on the second.
+const tests = {
+  'Control: a plain blob': {
+    expected: 'hello',
+    write: (tx, s) => s.put(new Blob(['hello']), 1),
+    read: async (db, s) => text(await wait(db.transaction(s).objectStore(s).get(1)))
+  },
+  'B9: a stored slice': {
+    expected: '234',
+    write: (tx, s) => s.put(new Blob(['0123456789']).slice(2, 5), 1),
+    read: async (db, s) => text(await wait(db.transaction(s).objectStore(s).get(1)))
+  },
+  'B10: a blob saved after another was deleted': {
+    expected: 'new',
+    write: (tx, s) => { s.put(new Blob(['old']), 1); s.delete(1) },
+    writeNext: (tx, s) => s.put(new Blob(['new']), 2),
+    read: async (db, s) => text(await wait(db.transaction(s).objectStore(s).get(2)))
+  },
+  'B11: multiEntry index on the key path': {
+    expected: '[1,2]',
+    options: { keyPath: 'id' },
+    index: 'id',
+    write: (tx, s) => s.put({ id: [1, 2] }),
+    read: async (db, s) => JSON.stringify(await cursorKeys(db.transaction(s).objectStore(s).index('i')))
+  },
+  'B14: the blob of an edited record': {
+    expected: 'hello',
+    write: (tx, s) => s.put({ blob: new Blob(['hello']), count: 1 }, 1),
+    read: async (db, s) => {
+      const tx = db.transaction(s, 'readwrite'), store = tx.objectStore(s)
+      store.get(1).onsuccess = (e) => { const value = e.target.result; value.count++; store.put(value, 1) }
+      await done(tx)
+      return text((await wait(db.transaction(s).objectStore(s).get(1))).blob)
+    }
+  },
+  'B2 (already filed): an index cursor': {
+    expected: '[1,2,3]',
+    options: { keyPath: 'id' },
+    index: 'x',
+    write: (tx, s) => { s.put({ id: 1, x: 1 }); s.put({ id: 2, x: 1 }); s.put({ id: 3, x: 2 }) },
+    read: (db, s) => new Promise((resolve) => {
+      const seen = [], tx = db.transaction(s, 'readwrite')
+      tx.objectStore(s).index('i').openCursor().onsuccess = (e) => {
+        const cursor = e.target.result
+        if (!cursor || seen.length > 9) return resolve(JSON.stringify(seen))
+        seen.push(cursor.value.id)
+        if (seen.length === 1) cursor.update(cursor.value)
+        cursor.continue()
+      }
+    })
+  }
+}
+function cursorKeys (index) {
+  return new Promise((resolve) => {
+    const keys = []
+    index.openCursor().onsuccess = (e) => {
+      const cursor = e.target.result
+      if (!cursor) return resolve(keys)
+      keys.push(cursor.key)
+      cursor.continue()
+    }
+  })
+}
+
+async function run () {
+  document.getElementById('ua').textContent = navigator.userAgent
+  let firstVisit = false
+  const req = indexedDB.open(NAME)
+  req.onupgradeneeded = () => {
+    firstVisit = true
+    Object.values(tests).forEach((test, i) => {
+      const store = req.result.createObjectStore('s' + i, test.options)
+      if (test.index) store.createIndex('i', test.index, { multiEntry: true })
+    })
+  }
+  const db = await wait(req)
+  if (firstVisit) {
+    // One transaction per step, so that B10's two blobs are written right after each other
+    let i = 0
+    for (const test of Object.values(tests)) {
+      const name = 's' + i++
+      for (const step of [test.write, test.writeNext].filter(Boolean)) {
+        const tx = db.transaction(name, 'readwrite')
+        step(tx, tx.objectStore(name))
+        await done(tx)
+      }
+    }
+    display.textContent = 'Step 1 done. Now quit the browser completely (Cmd+Q) and open this page again.'
+    return
+  }
+  let i = 0, bugs = 0
+  for (const [name, test] of Object.entries(tests)) {
+    const actual = await test.read(db, 's' + i++).catch((err) => 'failed: ' + err.name)
+    const result = actual === test.expected ? 'OK' : 'BUG'
+    if (result === 'BUG') bugs++
+    const row = table.insertRow()
+    for (const cell of [result, name, 'expected ' + test.expected, 'got ' + actual]) row.insertCell().textContent = cell
+    row.className = result
+  }
+  display.textContent = 'Done: ' + bugs + ' of ' + i + ' show a bug. Open this page once more to start over.'
+  db.close()
+  indexedDB.deleteDatabase(NAME)
+}
+run().catch((err) => { display.textContent = 'Failed: ' + err })
+</script>

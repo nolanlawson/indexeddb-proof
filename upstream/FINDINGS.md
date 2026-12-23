@@ -159,6 +159,10 @@ Get a record with a blob, change another field, and put it back. The blob then c
 In one transaction, put a value too big for the disk, then a small one. Both fail (`UnknownError`, `AbortError`) and the transaction aborts, but the small value is there afterwards. If the small one comes first, it is undone correctly.
 - Likely cause, not checked: SQLite rolls back by itself when the disk is full, and the next write then runs outside any transaction.
 
+### Is it only Playwright's WebKit?
+
+No. GNOME Web 49.2 and 46.5 (both WebKitGTK 2.52.6) show B2, B9, B10, B11 and B14 with the same wrong values, 6 of 6 runs each, from `file://` and `http://`, quitting the browser between visits. **Safari is still untested:** [safari-check.html](repro/safari-check.html) checks all five there, plus a control.
+
 ## Chromium's storage backends
 
 Chromium keeps in-memory contexts in SQLite and, by default, on-disk ones in LevelDB (`GetSqliteRolloutStage` in `bucket_context.cc`, the same in 161 and main). Playwright's default context is in memory, so **the fuzzing up to 21 December 2026 tested Chromium's SQLite backend and never LevelDB**.
