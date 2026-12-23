@@ -26,7 +26,7 @@ Filed as [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591)
 ### B2. WebKit: an index cursor returns old records again after a change to the store — FILED
 **Repro:** [B2-index-cursor-repeats-records.html](repro/B2-index-cursor-repeats-records.html). Expected `[1,2,3]`. Actual: WebKit `[1,2,3,2]`.
 
-Filed as [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283) on 22 December 2026.
+Filed as [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283) on 22 December 2026. **Not seen in Safari Technology Preview 27.0**, only in GNOME Web and Playwright's WebKit: see [below](#is-it-only-playwrights-webkit).
 With index records 1/1 1/2 2/3 3/4 4/5, one `cursor.update()` at 1/1 that changes no key gives 1/1 1/2 2/3 **1/2** 3/4 **1/2** 4/5 **1/2**. A `put`, `delete` or `update` triggers it if records **with the same index key** are still to come. It is not seen if every record is updated, if index keys are unique, or with `prevunique` (`node ../review/webkit-trigger.mjs`). Object store cursors are not affected.
 - **Only with on-disk (SQLite) storage.** WebKit's in-memory store has its own cursor code and gives the right answer. In GNOME Web 46.5 and 49.2 (both WebKitGTK 2.52.6) the bug shows in a normal window over `http://` and `file://`, but not in an incognito window or in a cross-site iframe, as in many online code playgrounds. Playwright's default WebKit profile does show it. Not yet checked in Safari.
 - Spec: "iterate a cursor" only finds records after the current position.
@@ -161,7 +161,11 @@ In one transaction, put a value too big for the disk, then a small one. Both fai
 
 ### Is it only Playwright's WebKit?
 
-No. GNOME Web 49.2 and 46.5 (both WebKitGTK 2.52.6) show B2, B9, B10, B11 and B14 with the same wrong values, 6 of 6 runs each, from `file://` and `http://`, quitting the browser between visits. **Safari is still untested:** [safari-check.html](repro/safari-check.html) checks all five there, plus a control.
+No. GNOME Web 49.2 and 46.5 (both WebKitGTK 2.52.6) show B2, B9, B10, B11 and B14 with the same wrong values, 6 of 6 runs each, from `file://` and `http://`, quitting the browser between visits. 
+
+**Safari Technology Preview 27.0** (22627.1.11.19.6, macOS 27.0.1, 22 December 2026) shows B9, B10, B11 and B14 with the same wrong values, in 2 of 2 runs of [safari-check.html](repro/safari-check.html). **It does not show B2.** Released Safari wasn't tested, nor was B15.
+
+Likely reason for B2, not confirmed: the bug needs `sqlite3_step()` to restart [a query that has finished](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBCursor.cpp#L493-L500). SQLite does that by default, but not if it was built with [`SQLITE_OMIT_AUTORESET`](https://www.sqlite.org/compile.html#omit_autoreset). Then the step gives an error, WebKit logs it, and goes on correctly. To check on a Mac: `/usr/bin/sqlite3 :memory: 'PRAGMA compile_options' | grep AUTORESET`.
 
 ## Chromium's storage backends
 

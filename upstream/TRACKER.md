@@ -58,7 +58,7 @@ The first round is filed (see below). These are from fuzzing stored data, and no
 ## Filed
 
 - B1, Firefox: `commit()` saves a transaction that should abort: [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591)
-- B2, WebKit: an index cursor repeats records after a write: [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283)
+- B2, WebKit: an index cursor repeats records after a write: [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283). Not seen in Safari Technology Preview, so worth a comment there
 - B3, Firefox: `advance(n)` counts duplicates on unique cursors: [Mozilla 2109082](https://bugzilla.mozilla.org/show_bug.cgi?id=2109082)
 - B7, Chromium (both backends): a finished cursor keeps its `key` and `primaryKey`: [Chromium 599828642](https://issues.chromium.org/issues/599828642)
 - B8, Chromium (LevelDB only): a cursor misses a record added after the last one: [Chromium 599828640](https://issues.chromium.org/issues/599828640)
@@ -70,4 +70,4 @@ Fuzz Ladybird and Servo. Test Firefox at its storage limit, and WebKit's blobs a
 ## Testing the repros
 
 Open the files in [`repro/`](repro/) in a normal window, not a private one or an online playground, or run `node repro/run.mjs`.
-Results are from Chromium 161 and 162.0.8233.0 (Canary), Firefox 162.0.1 and Playwright's WebKit 27.2 on Linux, on disk. Chromium's SQLite backend is `--enable-features=IdbSqliteBackingStore`. The WebKit bugs also show in GNOME Web 49.2 and 46.5. Safari itself is untested: open [safari-check.html](repro/safari-check.html), quit Safari, and open it again.
+Results are from Chromium 161 and 162.0.8233.0 (Canary), Firefox 162.0.1 and Playwright's WebKit 27.2 on Linux, on disk. Chromium's SQLite backend is `--enable-features=IdbSqliteBackingStore`. The WebKit bugs also show in GNOME Web 49.2 and 46.5. Safari Technology Preview 27.0 shows B9, B10, B11 and B14, but not B2 ([safari-check.html](repro/safari-check.html)).

@@ -47,7 +47,7 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 </div>
 <div class="sheet"><table><caption>Does the browser follow the corrected spec?</caption>
 <thead><tr><th>Rule</th><th>Chromium</th><th>Firefox</th><th>WebKit</th></tr></thead><tbody id="rules"></tbody></table>
-<p class="note" style="margin:12px 0 0">Each result was the same in every run, with storage on disk. Chromium 161 and 162, Firefox 162 and WebKit 27.2, as built by Playwright for Linux. The WebKit build is not Safari itself.</p></div>
+<p class="note" style="margin:12px 0 0">Each result was the same in every run, with storage on disk. Chromium 161 and 162, Firefox 162 and WebKit 27.2, as built by Playwright for Linux. The WebKit build is not Safari itself: Safari Technology Preview 27.0 passes the index cursor test, and we didn’t test the other rows there.</p></div>
 </div></header>
 
 <nav aria-label="Sections"><div><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The main bugs</a><a href="#stored">Stored data</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
@@ -145,7 +145,7 @@ tx.commit();</pre>
 <div class="two"><div><p class="lab">Expected, as in Chromium and Firefox</p><ol class="steps"><li>1/1</li><li>1/2</li><li>2/3</li><li>3/4</li><li>4/5</li></ol></div>
 <div><p class="lab">WebKit</p><ol class="steps"><li>1/1</li><li>1/2</li><li>2/3</li><li class="x">1/2</li><li>3/4</li><li class="x">1/2</li><li>4/5</li><li class="x">1/2</li></ol></div></div>
 <p>From its source, WebKit runs a small query for “the rest of this key” before its main query, and keeps running it after it has finished. SQLite then starts that query again from the beginning. It doesn’t happen if every record is updated, or if index keys are unique, which may be why tests miss it. It also needs on-disk storage: private windows and cross-site iframes, such as many online code playgrounds, use separate in-memory code that is correct.</p>
-<p>The nearest reports, <a href="https://bugs.webkit.org/show_bug.cgi?id=178995">178995</a> and <a href="https://bugs.webkit.org/show_bug.cgi?id=192987">192987</a>, are about records being <em>skipped</em>. Their examples now work, and this bug looks like a side effect of the 2018 fix.</p>
+<p>The nearest reports, <a href="https://bugs.webkit.org/show_bug.cgi?id=178995">178995</a> and <a href="https://bugs.webkit.org/show_bug.cgi?id=192987">192987</a>, are about records being <em>skipped</em>. Their examples now work, and this bug looks like a side effect of the 2018 fix. <strong>Safari Technology Preview 27.0 doesn’t have this bug</strong>, though GNOME Web does. Apple may build SQLite without the automatic restart, which we haven’t confirmed.</p>
 <h3>Chromium’s cursors can miss a record added at the end</h3>
 <p>Walk four records and, while on the last one, add another after it. The cursor should reach it, but Chromium says it has finished.</p>
 <div class="two"><div><p class="lab">Expected, as in Firefox and WebKit</p><ol class="steps"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li></ol></div>
@@ -164,6 +164,7 @@ store.put(new Blob(["new"]), 2);  // after closing the tab: "old"</pre>
 <p>From its source, WebKit names blob files after a row number that gets used again, and the deleted blob’s file is left behind. The new blob’s own data is lost, without an error.</p>
 <h3>WebKit saves the whole blob when you store a slice</h3>
 <p>After <code>put(blob.slice(2, 5))</code>, the page sees the right three bytes until the tab is closed. After that, it gets the whole blob. Firefox has a similar bug for blobs read from IndexedDB, which <a href="https://bugzilla.mozilla.org/show_bug.cgi?id=2106253">someone else reported</a> on 16 December.</p>
+<p class="note">Safari Technology Preview 27.0 and GNOME Web both show these two bugs, and WebKit’s <code>multiEntry</code> and edited record bugs in the list above.</p>
 <h3>What held up</h3>
 <ul>
 <li><strong>Several tabs.</strong> About 24,000 transactions in four tabs, some with tabs closed or the browser killed midway: no lost updates or partial transactions in any browser.</li>
