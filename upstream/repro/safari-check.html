@@ -5,6 +5,7 @@
 <h1>IndexedDB check</h1>
 <p id="display">Running…</p>
 <table id="table"></table>
+<p><button id="reset">Start over</button> Page version 2</p>
 <p id="ua"></p>
 <script>
 const NAME = 'safari-check'
@@ -99,10 +100,12 @@ async function run () {
         await done(tx)
       }
     }
+    db.close()
     display.textContent = 'Step 1 done. Now quit the browser completely (Cmd+Q) and open this page again.'
     return
   }
   let i = 0, bugs = 0
+  // The data is kept, so that a visit by the browser itself (a restored or preloaded tab) doesn't use up the results
   for (const [name, test] of Object.entries(tests)) {
     const actual = await test.read(db, 's' + i++).catch((err) => 'failed: ' + err.name)
     const result = actual === test.expected ? 'OK' : 'BUG'
@@ -111,9 +114,9 @@ async function run () {
     for (const cell of [result, name, 'expected ' + test.expected, 'got ' + actual]) row.insertCell().textContent = cell
     row.className = result
   }
-  display.textContent = 'Done: ' + bugs + ' of ' + i + ' show a bug. Open this page once more to start over.'
+  display.textContent = 'Done: ' + bugs + ' of ' + i + ' show a bug.'
   db.close()
-  indexedDB.deleteDatabase(NAME)
 }
+reset.onclick = async () => { await wait(indexedDB.deleteDatabase(NAME)); location.reload() }
 run().catch((err) => { display.textContent = 'Failed: ' + err })
 </script>
