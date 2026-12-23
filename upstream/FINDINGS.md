@@ -1,6 +1,6 @@
 # Findings
 
-What is filed and what is left: [TRACKER.md](TRACKER.md).
+**Priorities are in [TRACKER.md](TRACKER.md)**, sorted, with what isn't worth filing. This file has the details, in no particular order.
 
 Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
@@ -39,7 +39,7 @@ With index records 1/1 2/2 2/3 3/4, `advance(2)` from 1/1 on a `nextunique` curs
 - Known? No match in Bugzilla titles or comments.
 - Draft test: `wpt/idbcursor-advance-unique.any.js`.
 
-### B4. Firefox, WebKit and, in one case, Chromium: `transaction.error` is wrong when a request fails after `commit()` — comment on known bugs first
+### B4. Firefox, WebKit and, in one case, Chromium: `transaction.error` is wrong when a request fails after `commit()`
 **Chromium backend: both** LevelDB (the on-disk default) and SQLite.
 
 `add(duplicate); commit()` aborts in every browser, as it should, but `transaction.error` should then be the request's ConstraintError:
@@ -53,7 +53,7 @@ Repros: `repro/txn-error-after-commit.html` and `repro/txn-error-after-commit-pr
 - Known? **Partly.** Mozilla 1707986 (UNCONFIRMED) reports AbortError for quota errors: add this case there. Chromium 40179473 (fixed 2021) was the same symptom for quota; the `preventDefault()` case looks new. WebKit: no match.
 - Draft test: `wpt/idb-explicit-commit-error.any.js`. Its second test also needs #489 fixed.
 
-### B5. WebKit: `commit()` in an `onerror` handler aborts the transaction — ask first
+### B5. WebKit: `commit()` in an `onerror` handler aborts the transaction
 Not a Chromium bug: Chromium commits on both LevelDB and SQLite.
 
 `add(duplicate).onerror = () => tx.commit()` completes per spec and in Chromium and Firefox; WebKit aborts. The WebKit source does this on purpose, and the spec behaviour surprises people too: `commit()` here cancels the abort. It may be better to raise it with the spec (see S1).
@@ -61,19 +61,19 @@ Not a Chromium bug: Chromium commits on both LevelDB and SQLite.
 **Update, 21 Dec 2026:** treat this as a spec inconsistency first: the lifetime prose ("not handled by script") and the 2018 agreement in #242 say abort, while "fire an error event" says commit. WebKit's `IDBTransaction::commit()` deliberately ignores the call when `willAbortTransactionAfterDispatchingEvent()`. `add(dup); commit()` aborts in all three browsers. Recommendation: change the prose to match the steps (one sentence, one engine to change), and quote the 2018 agreement in the issue. Then this becomes a WebKit bug. Our user will file it; see the report's section "commit() in onerror".
 - Known? No match.
 
-### B6. Chromium: `transaction.error` is set after an explicit `abort()` in `onerror` — minor
+### B6. Chromium: `transaction.error` is set after an explicit `abort()` in `onerror`
 **Chromium backend: both** LevelDB (the on-disk default) and SQLite.
 
 Expected null ("abort()" sets no error). Known? No match.
 
-### B7. Chromium: a cursor that has run past the end keeps its `key` and `primaryKey` — comment, or file again
+### B7. Chromium: a cursor that has run past the end keeps its `key` and `primaryKey`
 **Chromium backend: both** LevelDB (the on-disk default) and SQLite.
 
 Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finished-cursor.mjs`.
 - Found by: proof work. Checking the model against the text for the theorem "`advance(n)` equals n times `continue()`" led to S6, and running that in browsers led here. The random tests drop a cursor once it is finished, so they could not see it.
 - Known? **Yes, as an old bug marked fixed**: Chromium 40660722 (2011, fixed 2012), "Attributes for a cursor 'run past the end' should be undefined". Today's build does it again, or still. No open bug found.
 
-### B8. Chromium: a cursor misses a record added after the last one — file it
+### B8. Chromium: a cursor misses a record added after the last one
 **Chromium backend: LevelDB only** (the on-disk default). Correct on SQLite, so also in Incognito.
 
 Walk 4 records and, at the last one, `put()` a record after it. `continue()` then says the cursor is finished. The spec, Firefox and WebKit return the new record.
@@ -109,31 +109,31 @@ Aborted transactions are affected too. A comment on the issue says that aborting
 
 `Needs.lean` proves that this one change is necessary for 4 of the 6 transaction theorems, whatever else is changed. No browser accepts the second `abort()` (`node revived.mjs`, 40 of 40 runs each).
 
-### S2. "Fire a success event" carries on after aborting — file it
+### S2. "Fire a success event" carries on after aborting
 When a handler throws, the error version says to abort "and terminate these steps". The success version doesn't, so it goes on to commit the transaction it just aborted: read literally, both `abort` and `complete` fire. No browser does this. Found by: exhaustive search of the literal model. Known? No match in the full text of the w3c tracker.
 
 ### S3. A request that failed just before `commit()` is forgiven, or not, depending on timing — KNOWN, agreed in w3c/IndexedDB#242
 `commit()` waits for the requests that are still being processed, then checks for errors. A request already processed but whose error event hasn't fired is missed, so the same program can abort or complete. Found by: exhaustive search of the model. Known? **Yes.** On 12 Dec 2018 Chromium's engineers and the spec editor [agreed](https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869) that a transaction may commit only if every error has been handled by the page when `commit()` arrives. That never reached the algorithm, so it is still worth filing as "write down what was agreed". Our first search missed it; the peer review found it. Related: #484 (a TLA+ model by a Servo developer, about counting requests). Draft test: `wpt/idb-explicit-commit-late-failure.any.js`.
 
-### S4. The commit steps contradict their own note about later requests — file it
+### S4. The commit steps contradict their own note about later requests
 The commit steps abort at once, and "abort a transaction" gives AbortError to every request whose event hasn't fired. So `put(a); add(duplicate); put(b); commit()` gives `put(b)` an AbortError. The note on `commit()` says that success events "will still fire", and all three browsers do that and abort at the end. Only "abort at the end" is our inference from the browsers. Found by: comparing browsers with the model. Known? No match in the w3c tracker; the other trackers were not searched for it.
 
-### S5. When may a transaction without requests start committing? — mention in #489
+### S5. When may a transaction without requests start committing?
 A transaction with no requests that is blocked by another one: in Chromium and Firefox `abort()` throws InvalidStateError because it is already committing; WebKit lets it abort. The text allows both. Shown by `node empty.mjs` (20 of 20 runs each). Related remarks are in the comments on #489.
 
-### S6. A finished object store cursor keeps its `primaryKey` — minor
+### S6. A finished object store cursor keeps its `primaryKey`
 "Iterate a cursor" sets `key` to undefined at the end, but resets the object store position only "if source is an index". `primaryKey` of an object store cursor returns `position`, so it keeps an old value. Which one depends on how the end was reached, since `position` is only stored after the loop: from 1 in records 1, 2, 3 it is 1 after `advance(3)` and 3 after three `continue()`. Firefox and WebKit return undefined. Proved as `text_advance_differs`. Known? No match; #340 (when cursor properties change) is related.
 
-### S7. The next `open()` may go ahead while an upgrade is still running — file it
+### S7. The next `open()` may go ahead while an upgrade is still running
 "Open a database connection" waits "until all previous requests in queue have been processed", but "upgrade a database" sets the processed flag before it fires `upgradeneeded`. The spec's own prose says each request must "run to completion" first. Read literally, WPT's `open-request-queue.any.js` hangs. Suggested fix: drop that step, since #434 later added one at the end. Found by: running WPT on the Lean engine. Known? No match; #434 (closed) is about the opposite case, and #485 (open) would replace the queue.
 
-### S8. The key `[x, x]`, holding the same array twice, is invalid — file it
+### S8. The key `[x, x]`, holding the same array twice, is invalid
 "Convert a value to a key" adds each array to `seen` to catch cycles, but never removes it, so a second use of the same array counts as a cycle. All three browsers accept the key. Found by: writing out the algorithm; `node ../node/probes.mjs`. Known? No match.
 
-### S9. After an aborted creation, `open()` returns a database with version 0 — comment on w3c/IndexedDB#491
+### S9. After an aborted creation, `open()` returns a database with version 0
 Read literally the database still exists with version 0, so `open(name)` without a version succeeds and fires no `upgradeneeded`. All three browsers create it again as version 1. #491 (open) asks what the state is after such an abort, without this consequence.
 
-### S10. A getter that calls `abort()` during `put()` revives the transaction — comment on w3c/IndexedDB#476
+### S10. A getter that calls `abort()` during `put()` revives the transaction
 "Clone a value" sets the transaction back to active after cloning, also if a getter has aborted it. Browsers disagree: Chromium returns a request that gets AbortError, Firefox throws AbortError, WebKit returns a request that never gets an event. #476 (open) is about getters in keys.
 
 ### Known contradictions between the spec and WPT that the Lean engine also ran into
