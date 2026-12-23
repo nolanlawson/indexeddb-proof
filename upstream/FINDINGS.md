@@ -4,7 +4,7 @@
 
 **To reproduce a browser bug:** open the file linked at the top of its entry in a normal window. Private windows and online playgrounds hide some of them. B9, B10 and B14 need a second visit, as the page says. The page shows the expected result above the actual one. `node repro/run.mjs` runs them all.
 
-Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B7 (Chromium 599828642), B8 (Chromium 599828640), B9 (WebKit 337402), B12 (Mozilla 2109447), B11 (WebKit 337409). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
+Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B7 (Chromium 599828642), B8 (Chromium 599828640), B9 (WebKit 337402), B12 (Mozilla 2109447), B11 (WebKit 337409), B13 (Chromium 600036584). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
 
@@ -138,7 +138,7 @@ Only while the key is generated: records with an explicit key are indexed, and s
 - Cause (read in the source): Firefox extracts index keys before the key is generated. [Mozilla 1404276](https://bugzilla.mozilla.org/show_bug.cgi?id=1404276) (reported in 2017, fixed in Firefox 126) fixed that for ordinary indexes only: [the `multiEntry` branch](https://github.com/mozilla-firefox/firefox/blob/58d2c916b7bc1944b9cf34f0d74ce909fbe73e65/dom/indexedDB/IDBObjectStore.cpp#L639-L640) isn't given the generated key's path.
 - Known? No match in Bugzilla. 1404276 is the one to cite. Filed as [Mozilla 2109447](https://bugzilla.mozilla.org/show_bug.cgi?id=2109447) on 23 December 2026.
 
-### B13. Chromium: a blob reads back empty after an empty blob was aborted
+### B13. Chromium: a blob reads back empty after an empty blob was aborted — FILED, Chromium 600036584
 **Repro:** [B13-blob-empty-after-abort.html](repro/B13-blob-empty-after-abort.html). Expected `size: 5, text: hello`. Actual: Chromium `size: 5, text: ` (nothing).
 
 **Chromium backend: SQLite on disk only** (`--enable-features=IdbSqliteBackingStore`). Correct on LevelDB, and on SQLite in memory.
@@ -146,7 +146,7 @@ Only while the key is generated: records with an explicit key are indexed, and s
 Put an empty blob, read it back and abort while keeping it. The next blob saved reads as empty: 60 of 60 times. The stored data is fine, and correct after a restart, unless the page has saved the empty-looking blob again.
 - Cause (read in the source): an empty blob is [written at once](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/sqlite/database_connection.cc#L2317-L2321), so reading it registers its row ID in [`active_blobs_`](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/sqlite/database_connection.cc#L2581). The abort also takes back the ID, the next blob gets the same one, and `try_emplace` finds the old, empty entry.
 - It needs the page to still have the empty blob. The repro holds it in a top-level `let`, so garbage collection can't affect the result. When nothing holds it, forcing garbage collection after the abort gives the right result.
-- Known? No. Searched again on 23 December 2026 without a limit on results, and still wrong in Canary 162.0.8234.0. Related: [Chromium 454824963](https://issues.chromium.org/issues/454824963), a crash in the staging of blobs in the same file, fixed in November 2025.
+- Known? No. Searched again on 23 December 2026 without a limit on results, and still wrong in Canary 162.0.8234.0. Related: [Chromium 454824963](https://issues.chromium.org/issues/454824963), a crash in the staging of blobs in the same file, fixed in November 2025. Filed as [Chromium 600036584](https://issues.chromium.org/issues/600036584) on 23 December 2026.
 
 ### B14. WebKit: after editing a record, its blob can't be read
 **Repro:** [B14-edited-record-blob-unreadable.html](repro/B14-edited-record-blob-unreadable.html): open it, **quit the browser**, open it again. Expected `hello`. Actual: WebKit `NotFoundError`.

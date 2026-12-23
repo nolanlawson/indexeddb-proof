@@ -7,11 +7,7 @@ We have no evidence of any site hitting these, so harm is a judgement from what 
 
 ## Browser bugs
 
-The first round is filed (see below). These are from fuzzing stored data, and none is filed. Each has a repro page.
-
-| | Bug | Harm | Case |
-|---|---|---|---|
-| 1 | **B13, Chromium (SQLite on disk only):** blob reads as empty after an abort | Low today, as SQLite isn't the default yet. Rare trigger | Strong |
+Everything worth filing is filed: see [Filed](#filed).
 
 **Already reported, worth a comment:** B10 is [WebKit 333363](https://bugs.webkit.org/show_bug.cgi?id=333363). We can add the cause and a shorter repro.
 
@@ -62,6 +58,7 @@ The first round is filed (see below). These are from fuzzing stored data, and no
 - B9, WebKit: a stored slice comes back as the whole blob: [WebKit 337402](https://bugs.webkit.org/show_bug.cgi?id=337402). Confirmed in Safari Technology Preview
 - B12, Firefox: a `multiEntry` index misses records with generated keys: [Mozilla 2109447](https://bugzilla.mozilla.org/show_bug.cgi?id=2109447)
 - B11, WebKit: a `multiEntry` index on the store's own key path doesn't split arrays: [WebKit 337409](https://bugs.webkit.org/show_bug.cgi?id=337409)
+- B13, Chromium (SQLite on disk only): a blob reads as empty after an aborted empty blob: [Chromium 600036584](https://issues.chromium.org/issues/600036584)
 - B8, Chromium (LevelDB only): a cursor misses a record added after the last one: [Chromium 599828640](https://issues.chromium.org/issues/599828640)
 
 ## Later, maybe
