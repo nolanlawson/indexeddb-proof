@@ -27,7 +27,8 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 ### B8
 - Repro: [B8-cursor-misses-new-record.html](repro/B8-cursor-misses-new-record.html). Expected `[1,2,3,4,5]`, Chromium `[1,2,3,4]`. Doesn't reproduce in Incognito, which uses SQLite.
 - The narrow case: at least 4 records, walked with `continue()`, and the new record is added while on the last one. For example, a queue whose handler adds more work.
-- Spec: [iterate a cursor](https://w3c.github.io/IndexedDB/#iterate-a-cursor) searches the current records on every step.
+- Spec: [a cursor's position](https://w3c.github.io/IndexedDB/#cursor-position) ([source](https://github.com/w3c/IndexedDB/blob/f9f83f196f8501429282ff1747ebcbe35d41381a/index.bs#L1476-L1486)) says outright that the records may change during iteration, and that the next step returns the lowest key greater than the last. The steps of [iterate a cursor](https://w3c.github.io/IndexedDB/#iterate-a-cursor) agree: they fetch the list of records on every call.
+- Works with 2, 3, 8, 18, 38 and 78 records, out of 2 to 80: prefetching starts on the third `continue()`, in batches of 5, 10, 20 and 40, and the bug needs a batch that runs past the last record.
 - Mention [40346346](https://issues.chromium.org/issues/40346346) (2014), an earlier prefetch bug in the same code.
 
 ### B7
