@@ -145,7 +145,8 @@ Only while the key is generated: records with an explicit key are indexed, and s
 
 Put an empty blob, read it back and abort while keeping it. The next blob saved reads as empty: 60 of 60 times. The stored data is fine, and correct after a restart, unless the page has saved the empty-looking blob again.
 - Cause (read in the source): an empty blob is [written at once](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/sqlite/database_connection.cc#L2317-L2321), so reading it registers its row ID in [`active_blobs_`](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/sqlite/database_connection.cc#L2581). The abort also takes back the ID, the next blob gets the same one, and `try_emplace` finds the old, empty entry.
-- Known? No match in the Chromium tracker's search.
+- `window.keep` in the repro only stops garbage collection. Canary, 10 runs each: wrong with it, and wrong without it, but right without it if garbage collection is forced after the abort.
+- Known? No. Searched again on 23 December 2026 without a limit on results, and still wrong in Canary 162.0.8234.0. Related: [Chromium 454824963](https://issues.chromium.org/issues/454824963), a crash in the staging of blobs in the same file, fixed in November 2025.
 
 ### B14. WebKit: after editing a record, its blob can't be read
 **Repro:** [B14-edited-record-blob-unreadable.html](repro/B14-edited-record-blob-unreadable.html): open it, **quit the browser**, open it again. Expected `hello`. Actual: WebKit `NotFoundError`.
