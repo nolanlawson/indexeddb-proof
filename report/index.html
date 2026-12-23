@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Proving IndexedDB</title>
-<meta name="claude:search" content="A technical report on an experiment: modelling the W3C IndexedDB spec in Lean 4, proving theorems about it and comparing it with Chromium, Firefox and WebKit. It lists the browser and spec bugs found, how each was found and whether it was already known. A ruled table of rules against browsers leads the page. Also: formal verification, spec bug report, differential testing.">
+<meta name="claude:search" content="A technical report on an experiment: modelling the W3C IndexedDB spec in Lean 4, proving theorems about it and comparing it with Chromium, Firefox and WebKit. It lists the browser and spec bugs found, how each was found and which are filed. A ruled table of rules against browsers leads the page. Also: formal verification, spec bug report, differential testing.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#221f1c);--ink:light-dark(#14120f,#f1ede6);--soft:light-dark(#5c564d,#b3aa9d);--rule:light-dark(#14120f,#8d8477);--hair:light-dark(#d3cdc3,#3d3832);--red:light-dark(#c8371e,#ff7a5c);--wash:light-dark(#fbe6e1,#43231b)}
@@ -41,20 +41,20 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 <header class="band"><div class="hero">
 <div>
 <h1>Proving a browser spec teaches you a lot, mostly before you prove anything</h1>
-<p>We wrote the IndexedDB spec as a program in Lean 4, proved theorems about it, and compared it with three browsers. That turned up three serious browser bugs we could not find in any tracker, and several gaps in the spec.</p>
+<p>We wrote the IndexedDB spec as a program in Lean 4, proved theorems about it, and compared it with three browsers. That turned up four browser bugs that lose, repeat or wrongly save data, which we could not find in any tracker, and several gaps in the spec.</p>
 <p><strong>The bugs came mainly from running the model against browsers.</strong> The proofs found one small spec gap and an old Chromium bug that is still there. Their main value was showing that the corrected rules hold for every program in our model. They say nothing directly about browsers, or about the engine we ran WPT on.</p>
-<p class="note">21 December 2026, corrected the same day after an independent review. Nothing has been filed: every report is a draft waiting for review. “Not found” below means not found in our searches.</p>
+<p class="note">21 December 2026, corrected the same day after an independent review. Updated 22 December: five browser bugs are now filed, each checked and written up by a person. The spec issues are not filed yet. “Not found” below means not found in our searches.</p>
 </div>
 <div class="sheet"><table><caption>Does the browser follow the corrected spec?</caption>
 <thead><tr><th>Rule</th><th>Chromium</th><th>Firefox</th><th>WebKit</th></tr></thead><tbody id="rules"></tbody></table>
-<p class="note" style="margin:12px 0 0">The first six rows gave the same result in 10 of 10 runs. The last was checked separately. Chromium 161, Firefox 162 and WebKit 27.2, as built by Playwright for Linux. The WebKit build is not Safari itself.</p></div>
+<p class="note" style="margin:12px 0 0">Each result was the same in every run, with storage on disk. Chromium 161 and 162, Firefox 162 and WebKit 27.2, as built by Playwright for Linux. The WebKit build is not Safari itself.</p></div>
 </div></header>
 
-<nav aria-label="Sections"><div><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The three bugs</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
+<nav aria-label="Sections"><div><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The main bugs</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
 
 <section class="band white" id="file"><h2>What to file, and what is already known</h2>
-<p>We searched the w3c, Mozilla, WebKit and Chromium trackers for these. Five of the 14 rows are already reported at least in part.</p>
-<table class="stack"><thead><tr><th>Finding</th><th>Where</th><th>Already known?</th><th>Suggested step</th></tr></thead><tbody id="todo"></tbody></table></section>
+<p>We searched the w3c, Mozilla, WebKit and Chromium trackers for these. Five of the 15 rows were already reported at least in part.</p>
+<table class="stack"><thead><tr><th>Finding</th><th>Where</th><th>Already known?</th><th>Status</th></tr></thead><tbody id="todo"></tbody></table></section>
 
 <section class="band" id="model"><h2>What “a runnable model that lists every allowed outcome” means</h2>
 <div class="two"><div>
@@ -124,7 +124,7 @@ s.add("dup", 1).onerror = () =&gt; tx.commit();   // key 1 exists, so add() fail
 <p class="note">Our model has the 2018 rule as a switch. With it on, we proved the full rule; under the steps, the weaker one.</p>
 </section>
 
-<section class="band" id="bugs"><h2>Three browser bugs worth filing now</h2>
+<section class="band" id="bugs"><h2>The four main browser bugs</h2>
 <div class="two"><div>
 <h3>Firefox saves a transaction that should have failed</h3>
 <pre>store.put(a);
@@ -144,8 +144,14 @@ tx.commit();</pre>
 <p>Walk an index and call <code>cursor.update()</code> on a record while others <strong>with the same index key</strong> are still to come. Those others then come back between all the later records, even if no key changed. A <code>put()</code> or <code>delete()</code> at that point does the same. Code that adds up values would count them more than once.</p>
 <div class="two"><div><p class="lab">Expected, as in Chromium and Firefox</p><ol class="steps"><li>1/1</li><li>1/2</li><li>2/3</li><li>3/4</li><li>4/5</li></ol></div>
 <div><p class="lab">WebKit</p><ol class="steps"><li>1/1</li><li>1/2</li><li>2/3</li><li class="x">1/2</li><li>3/4</li><li class="x">1/2</li><li>4/5</li><li class="x">1/2</li></ol></div></div>
-<p>From its source, WebKit runs a small query for “the rest of this key” before its main query, and keeps running it after it has finished. SQLite then starts that query again from the beginning. It doesn’t happen if every record is updated, or if index keys are unique, which may be why tests miss it.</p>
-<p>A report should cite <a href="https://bugs.webkit.org/show_bug.cgi?id=178995">178995</a> and <a href="https://bugs.webkit.org/show_bug.cgi?id=192987">192987</a>. Both are still open and close to this, but about records being <em>skipped</em>, and their examples now work.</p>
+<p>From its source, WebKit runs a small query for “the rest of this key” before its main query, and keeps running it after it has finished. SQLite then starts that query again from the beginning. It doesn’t happen if every record is updated, or if index keys are unique, which may be why tests miss it. It also needs on-disk storage: private windows and cross-site iframes, such as many online code playgrounds, use separate in-memory code that is correct.</p>
+<p>The nearest reports, <a href="https://bugs.webkit.org/show_bug.cgi?id=178995">178995</a> and <a href="https://bugs.webkit.org/show_bug.cgi?id=192987">192987</a>, are about records being <em>skipped</em>. Their examples now work, and this bug looks like a side effect of the 2018 fix.</p>
+<h3>Chromium’s cursors can miss a record added at the end</h3>
+<p>Walk four records and, while on the last one, add another after it. The cursor should reach it, but Chromium says it has finished.</p>
+<div class="two"><div><p class="lab">Expected, as in Firefox and WebKit</p><ol class="steps"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li></ol></div>
+<div><p class="lab">Chromium, on disk</p><ol class="steps"><li>1</li><li>2</li><li>3</li><li>4</li><li class="x">end</li></ol></div></div>
+<p>From the third <code>continue()</code>, Chromium fetches records in batches. If a batch reaches the end, it remembers that, and adding a record doesn’t clear it. That predicts exactly which lengths work: of 2 to 80 records, only 2, 3, 8, 18, 38 and 78 did.</p>
+<p>Only LevelDB, Chromium’s default storage on disk, has this bug. SQLite, which is being brought in to replace it and is already used in Incognito, does not.</p>
 <p class="note">We read these causes in each engine’s main branch, but did not build a patched browser to confirm them.</p>
 </section>
 
@@ -155,6 +161,7 @@ tx.commit();</pre>
 <p>In Chromium, <code>commit()</code> and <code>abort()</code> differ about equally often, and only in which error <code>tx.error</code> holds. In Firefox and WebKit, <code>commit()</code> also changes how transactions end.</p>
 <p>There is a plausible reason. Automatic commits happen when nothing is left to do. <code>commit()</code> can come while requests are still running, failing or calling handlers.</p>
 <p>The two cursor bugs have nothing to do with it. In 16,000 random programs about keys, indexes and cursors (about 253,000 operations), Chromium never differed from the model, and every Firefox and WebKit difference was in a cursor step.</p>
+<p><strong>That tested only Chromium’s SQLite storage</strong>, because Playwright’s default profile is in memory. We later ran 18,000 programs on each Chromium backend. SQLite was clean again, and LevelDB gave the cursor bug above.</p>
 </div><div>
 <p style="font-weight:600;margin-bottom:6px">Programs that differ from the corrected model, out of 2,000</p>
 <p class="note" style="margin-bottom:12px"><span class="sw"></span> how the program ends or what it saves <span class="sw b"></span> only <code>tx.error</code></p>
@@ -168,7 +175,7 @@ tx.commit();</pre>
 </section>
 
 <section class="band" id="proof"><h2>What proof added, compared with a model in C, Rust or JavaScript</h2>
-<p>A model in any language would have found the three big bugs. What found them was a runnable spec that lists <em>every</em> allowed outcome, and a lot of random programs. Lean was a pleasant way to write it, not a necessary one. An existing implementation such as fakeIndexedDB can’t play this role: like a browser, it picks one outcome for each program, and it follows WPT and browsers, not the text. It could only have been a fourth vote.</p>
+<p>A model in any language would have found the four big bugs. What found them was a runnable spec that lists <em>every</em> allowed outcome, and a lot of random programs. Lean was a pleasant way to write it, not a necessary one. An existing implementation such as fakeIndexedDB can’t play this role: like a browser, it picks one outcome for each program, and it follows WPT and browsers, not the text. It could only have been a fourth vote.</p>
 <div class="two"><div class="key"><h3 style="margin-top:0">What only proof gave us</h3><ul>
 <li><strong>Claims about every program</strong> in the model. With the fixes, each rule holds for all of them, not just the ones we tried.</li>
 <li><strong>Which fixes are enough.</strong> The fix for <a href="https://github.com/w3c/IndexedDB/issues/489">#489</a> is involved in four of six rules. That a fix is <em>needed</em> follows from small counterexamples, which an exhaustive search could also find.</li>
@@ -227,8 +234,8 @@ tx.commit();</pre>
 <section class="band white" id="trust"><h2>How we know, and where we could be wrong</h2>
 <div class="two"><div>
 <h3>What supports the results</h3><ul>
-<li>The three main bugs reproduce in plain JavaScript without Lean, in both private and on-disk profiles.</li>
-<li>Draft WPT tests for them run on the real test harness and fail only where expected.</li>
+<li>The main bugs reproduce in plain JavaScript without Lean. The WebKit and Chromium ones need on-disk storage.</li>
+<li>Draft WPT tests for the first three run on the real test harness and fail only where expected.</li>
 <li>An independent review rebuilt the proofs, compared the model with the spec text and reran the tests. It led to the corrections in this version.</li>
 <li>Lean checks every proof. None is skipped, and none adds an assumption of its own. One small theorem, about key generators, states two unproved facts about floating-point numbers.</li></ul>
 <h3>What we searched</h3><ul>
@@ -249,7 +256,7 @@ cd upstream &amp;&amp; node repros.mjs  # the browser bugs
 cd node &amp;&amp; node wpt/run.mjs     # WPT</pre>
 </div></div>
 <h3>What we would do next time</h3>
-<p>Write the runnable model first and compare it with browsers right away, since that is where most of the bugs are. Prove only the few rules that people rely on, such as “all or nothing” and “a cursor never goes backwards”, and do it before proposing changes to the spec.</p>
+<p>Check which storage backend each browser is using before trusting a clean result. Write the runnable model first and compare it with browsers right away, since that is where most of the bugs are. Prove only the few rules that people rely on, such as “all or nothing” and “a cursor never goes backwards”, and do it before proposing changes to the spec.</p>
 </section>
 
 <script>
@@ -317,6 +324,7 @@ const y='Yes',n='No';
 $('rules',[
 ['A failure the page hasn’t handled stops `commit()` from saving',y,n,y],
 ['An index cursor never goes back',y,y,n],
+['A cursor sees a record added after the last one',n,y,y],
 ['`advance(n)` skips duplicates on unique cursors',y,n,y],
 ['`commit()` in `onerror` completes',y,y,n],
 ['After a failed `commit()`, `tx.error` says why','Mostly',n,n],
@@ -325,23 +333,24 @@ $('rules',[
 ].map(r=>'<tr>'+r.map((x,i)=>i&&x!==y?`<td class="bad">${x}</td>`:`<td>${c(x)}</td>`).join('')+'</tr>').join(''));
 const moz=i=>`<a href="https://bugzilla.mozilla.org/show_bug.cgi?id=${i}">${i}</a>`,cr=i=>`<a href="https://issues.chromium.org/issues/${i}">${i}</a>`,w=i=>`<a href="https://github.com/w3c/IndexedDB/issues/${i}">#${i}</a>`;
 $('todo',[
-['Failed transaction is saved after `commit()`','Firefox','Not found','File, with test'],
-['Index cursor returns old records again','WebKit','Not found','File, with test'],
-['`advance(n)` counts duplicates','Firefox','Not found','File, with test'],
-['Missing “terminate these steps” for success events','Spec','Not found','File'],
-['`commit()` steps contradict their own note on later requests','Spec','Not found','File'],
-['Next `open()` may run during an upgrade','Spec','Not found','File'],
-['The key `[x, x]` is rejected','Spec','Not found','File'],
-['`commit()` in `onerror`: <a href="#onerror">the spec answers this twice</a>','Spec, then WebKit','Not found','File as a spec inconsistency; we recommend changing the words'],
-['`tx.error` set after `abort()`','Chromium','Not found','File, low priority'],
-['A failure just before `commit()` can be missed','Spec','Yes: agreed in <a href="https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869">#242</a> in 2018, never written down','File, citing that'],
-['Wrong `tx.error` after a failed `commit()`','All three','Partly: '+moz(1707986)+' for full storage','Comment there; WebKit has no report'],
-['Finished cursor keeps its `key`','Chromium','Yes: '+cr(40660722)+', marked fixed in 2012','Report that it still happens'],
-['More effects of the cleanup bug','Spec','Yes: '+w(489),'Comment'],
-['Version 0 after a cancelled creation','Spec','Partly: '+w(491),'Comment'],
+['Failed transaction is saved after `commit()`','Firefox','Not found','Filed: '+moz(2108591)],
+['Index cursor returns old records again','WebKit','Not found','Filed: <a href="https://bugs.webkit.org/show_bug.cgi?id=337283">337283</a>'],
+['Cursor misses a record added after the last one','Chromium, LevelDB only','Not found','Filed: '+cr(599828640)],
+['`advance(n)` counts duplicates','Firefox','Not found','Filed: '+moz(2109082)],
+['Missing “terminate these steps” for success events','Spec','Not found','To file'],
+['`commit()` steps contradict their own note on later requests','Spec','Not found','To file'],
+['Next `open()` may run during an upgrade','Spec','Not found','To file'],
+['The key `[x, x]` is rejected','Spec','Not found','To file'],
+['`commit()` in `onerror`: <a href="#onerror">the spec answers this twice</a>','Spec, then WebKit','Not found','To file as a spec inconsistency; we recommend changing the words'],
+['`tx.error` set after `abort()`','Chromium','Not found','Probably not worth filing'],
+['A failure just before `commit()` can be missed','Spec','Yes: agreed in <a href="https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869">#242</a> in 2018, never written down','To file, citing that'],
+['Wrong `tx.error` after a failed `commit()`','All three','Partly: '+moz(1707986)+' for full storage','Probably not worth filing'],
+['Finished cursor keeps its `key`','Chromium','Yes: '+cr(40660722)+', marked fixed in 2012','Filed again: '+cr(599828642)],
+['More effects of the cleanup bug','Spec','Yes: '+w(489),'To comment'],
+['Version 0 after a cancelled creation','Spec','Partly: '+w(491),'Probably not worth it'],
 ].map(r=>'<tr>'+r.map(x=>`<td>${c(x)}</td>`).join('')+'</tr>').join(''));
 $('how',[
-['Random programs, model against browsers','All three main bugs, both `tx.error` bugs, WebKit’s `commit()` in `onerror`, and the `commit()` steps contradicting their note'],
+['Random programs, model against browsers','All four main bugs, both `tx.error` bugs, WebKit’s `commit()` in `onerror`, and the `commit()` steps contradicting their note'],
 ['Trying every order of events in the model','The missing “terminate these steps”, and (again, after 2018) the failure that `commit()` misses'],
 ['Writing the spec out as code','The key `[x, x]`, version 0, and the getter that aborts'],
 ['Running WPT on the model','The next `open()` not waiting for the upgrade'],
