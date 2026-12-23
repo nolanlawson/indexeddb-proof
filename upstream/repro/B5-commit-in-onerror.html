@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>txn-error-after-commit</title>
-<p>Expected: abort, error: ConstraintError</p>
+<title>B5-commit-in-onerror</title>
+<p>Spec algorithm: complete, keys: [1,2]. Spec prose: abort, keys: [1]</p>
 <pre id="display"></pre>
 <script>
 const req = indexedDB.open('' + Math.random())
@@ -13,11 +13,13 @@ req.onsuccess = () => {
   const db = req.result
   const txn = db.transaction('a', 'readwrite')
   const store = txn.objectStore('a')
+  store.put('new', 2)
+  store.add('bar', 1).onerror = () => txn.commit() // no preventDefault()
   txn.oncomplete = txn.onabort = (e) => {
-    display.innerHTML = e.type + ', error: ' + (txn.error && txn.error.name)
-    db.close()
+    db.transaction('a').objectStore('a').getAllKeys().onsuccess = (e2) => {
+      display.innerHTML = e.type + ', keys: ' + JSON.stringify(e2.target.result)
+      db.close()
+    }
   }
-  store.add('bar', 1) // ConstraintError
-  txn.commit()
 }
 </script>

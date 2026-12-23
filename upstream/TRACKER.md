@@ -25,19 +25,19 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 **About LevelDB:** Chromium is moving on-disk storage to SQLite, which would fix B8 by itself. In the source of 22 December 2026 LevelDB is still the default for new and existing data, and we found no date for the switch. Say so in the report and let them decide.
 
 ### B8
-- Repro: [chromium-cursor-misses-new-record.html](repro/chromium-cursor-misses-new-record.html). Expected `[1,2,3,4,5]`, Chromium `[1,2,3,4]`. Doesn't reproduce in Incognito, which uses SQLite.
+- Repro: [B8-cursor-misses-new-record.html](repro/B8-cursor-misses-new-record.html). Expected `[1,2,3,4,5]`, Chromium `[1,2,3,4]`. Doesn't reproduce in Incognito, which uses SQLite.
 - The narrow case: at least 4 records, walked with `continue()`, and the new record is added while on the last one. For example, a queue whose handler adds more work.
 - Spec: [iterate a cursor](https://w3c.github.io/IndexedDB/#iterate-a-cursor) searches the current records on every step.
 - Mention [40346346](https://issues.chromium.org/issues/40346346) (2014), an earlier prefetch bug in the same code.
 
 ### B7
-- Repro: [finished-cursor-key.html](repro/finished-cursor-key.html). Expected both `undefined`, Chromium `1` and `1`.
+- Repro: [B7-finished-cursor-key.html](repro/B7-finished-cursor-key.html). Expected both `undefined`, Chromium `1` and `1`.
 - Spec: [iterate a cursor](https://w3c.github.io/IndexedDB/#iterate-a-cursor), "If found record is not defined". For an object store cursor the text resets only `key` (see S6), so lead with `key`.
 - Cite [40660722](https://issues.chromium.org/issues/40660722), the same bug, marked fixed in 2012.
 
 ### B6 and B4, if ever
-- B6: [txn-error-after-abort.html](repro/txn-error-after-abort.html). Expected `null`, Chromium `ConstraintError`. Spec: [`abort()`](https://w3c.github.io/IndexedDB/#dom-idbtransaction-abort).
-- B4: [txn-error-after-commit.html](repro/txn-error-after-commit.html). Expected `ConstraintError`, WebKit `null`, Firefox `AbortError` (comment on [1707986](https://bugzilla.mozilla.org/show_bug.cgi?id=1707986)). Chromium is wrong only [with `preventDefault()`](repro/txn-error-after-commit-preventdefault.html), which also depends on #489.
+- B6: [B6-txn-error-after-abort.html](repro/B6-txn-error-after-abort.html). Expected `null`, Chromium `ConstraintError`. Spec: [`abort()`](https://w3c.github.io/IndexedDB/#dom-idbtransaction-abort).
+- B4: [B4-txn-error-after-commit.html](repro/B4-txn-error-after-commit.html). Expected `ConstraintError`, WebKit `null`, Firefox `AbortError` (comment on [1707986](https://bugzilla.mozilla.org/show_bug.cgi?id=1707986)). Chromium is wrong only [with `preventDefault()`](repro/B4-txn-error-after-commit-preventdefault.html), which also depends on #489.
 
 ## Spec issues
 
@@ -58,7 +58,7 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 | **S9:** version 0 after an aborted creation | All browsers do the sensible thing, and [#491](https://github.com/w3c/IndexedDB/issues/491) is open |
 | **S6:** a finished object store cursor keeps its `primaryKey` | Tiny. Mention it if you file B7 |
 
-- B5 repro: [commit-in-onerror.html](repro/commit-in-onerror.html).
+- B5 repro: [B5-commit-in-onerror.html](repro/B5-commit-in-onerror.html).
 - S3: [#242](https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869) agreed on an answer in 2018, but it never reached the steps. It also bears on B5, so raise the two together.
 - S4 includes `request.error`: all browsers give the failed request its own error, where the steps seem to give AbortError.
 

@@ -1,23 +1,26 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>commit-in-onerror</title>
-<p>Spec algorithm: complete, keys: [1,2]. Spec prose: abort, keys: [1]</p>
+<title>B1-commit-after-failed-request</title>
+<p>Expected: type: abort, keys: [1]</p>
 <pre id="display"></pre>
 <script>
 const req = indexedDB.open('' + Math.random())
 req.onupgradeneeded = () => {
-  const store = req.result.createObjectStore('a')
-  store.add('foo', 1)
+  req.result.createObjectStore('a')
+      .add('foo', 1)
 }
 req.onsuccess = () => {
   const db = req.result
   const txn = db.transaction('a', 'readwrite')
   const store = txn.objectStore('a')
-  store.put('new', 2)
-  store.add('bar', 1).onerror = () => txn.commit() // no preventDefault()
+
+  store.add('bar', 1)
+  store.put('baz', 2)
+  txn.commit()
+
   txn.oncomplete = txn.onabort = (e) => {
     db.transaction('a').objectStore('a').getAllKeys().onsuccess = (e2) => {
-      display.innerHTML = e.type + ', keys: ' + JSON.stringify(e2.target.result)
+      display.innerHTML = 'type: ' + e.type + ', keys: ' + JSON.stringify(e2.target.result)
       db.close()
     }
   }

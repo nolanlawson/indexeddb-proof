@@ -2,6 +2,8 @@
 
 **Priorities are in [TRACKER.md](TRACKER.md)**, sorted, with what isn't worth filing. This file has the details, in no particular order.
 
+**To reproduce a browser bug:** open the file linked at the top of its entry in a normal window. Private windows and online playgrounds hide B2 and B8. The page shows the expected result above the actual one. `node repro/run.mjs` runs them all.
+
 Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
@@ -9,6 +11,8 @@ The WebKit build is not Safari, but the code blamed below is shared code on WebK
 ## Browser bugs
 
 ### B1. Firefox: a transaction with a failed request commits after `commit()` — FILED
+**Repro:** [B1-commit-after-failed-request.html](repro/B1-commit-after-failed-request.html). Expected `abort, keys: [1]`. Actual: Firefox `complete, keys: [1,2]`.
+
 Filed as [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591) on 21 December 2026.
 `put(a); add(duplicate); put(b); commit()` fires `complete` and keeps both puts. The spec, Chromium and WebKit abort and keep nothing.
 - Spec: the commit steps abort this program on every possible timing, also read literally. (The note on `commit()` says so too, but it is not normative.)
@@ -20,6 +24,8 @@ Filed as [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591)
 - Draft test: `wpt/idb-explicit-commit-pending-failure.any.js`.
 
 ### B2. WebKit: an index cursor returns old records again after a change to the store — FILED
+**Repro:** [B2-index-cursor-repeats-records.html](repro/B2-index-cursor-repeats-records.html). Expected `[1,2,3]`. Actual: WebKit `[1,2,3,2]`.
+
 Filed as [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283) on 22 December 2026.
 With index records 1/1 1/2 2/3 3/4 4/5, one `cursor.update()` at 1/1 that changes no key gives 1/1 1/2 2/3 **1/2** 3/4 **1/2** 4/5 **1/2**. A `put`, `delete` or `update` triggers it if records **with the same index key** are still to come. It is not seen if every record is updated, if index keys are unique, or with `prevunique` (`node ../review/webkit-trigger.mjs`). Object store cursors are not affected.
 - **Only with on-disk (SQLite) storage.** WebKit's in-memory store has its own cursor code and gives the right answer. In GNOME Web 46.5 and 49.2 (both WebKitGTK 2.52.6) the bug shows in a normal window over `http://` and `file://`, but not in an incognito window or in a cross-site iframe, as in many online code playgrounds. Playwright's default WebKit profile does show it. Not yet checked in Safari.
@@ -30,6 +36,8 @@ With index records 1/1 1/2 2/3 3/4 4/5, one `cursor.update()` at 1/1 that change
 - Draft test: `wpt/idbcursor-index-changed-while-iterating.any.js`.
 
 ### B3. Firefox: `advance(n)` counts duplicates on `nextunique` and `prevunique` cursors — FILED
+**Repro:** [B3-advance-counts-duplicates.html](repro/B3-advance-counts-duplicates.html). Expected `x/1, z/4`. Actual: Firefox `x/1, y/3`.
+
 Filed as [Mozilla 2109082](https://bugzilla.mozilla.org/show_bug.cgi?id=2109082) on 22 December 2026.
 With index records 1/1 2/2 2/3 3/4, `advance(2)` from 1/1 on a `nextunique` cursor gives 2/3: not the second key, and not the first record of its key either. Expected 3/4.
 - Spec: "iterate a cursor" repeats its find step `count` times, and for the unique directions each one moves to another key.
@@ -40,6 +48,10 @@ With index records 1/1 2/2 2/3 3/4, `advance(2)` from 1/1 on a `nextunique` curs
 - Draft test: `wpt/idbcursor-advance-unique.any.js`.
 
 ### B4. Firefox, WebKit and, in one case, Chromium: `transaction.error` is wrong when a request fails after `commit()`
+**Repro:** [B4-txn-error-after-commit.html](repro/B4-txn-error-after-commit.html). Expected `ConstraintError`. Actual: Firefox `AbortError`, WebKit `null`.
+
+**Repro:** [B4-txn-error-after-commit-preventdefault.html](repro/B4-txn-error-after-commit-preventdefault.html). Expected `ConstraintError`. Actual: Chromium `UnknownError`, Firefox `AbortError`, WebKit `null`.
+
 **Chromium backend: both** LevelDB (the on-disk default) and SQLite.
 
 `add(duplicate); commit()` aborts in every browser, as it should, but `transaction.error` should then be the request's ConstraintError:
@@ -49,11 +61,12 @@ With index records 1/1 2/2 2/3 3/4, `advance(2)` from 1/1 on a `nextunique` curs
 | None | ConstraintError | ConstraintError (correct) | AbortError | null |
 | Calls `preventDefault()` | ConstraintError | UnknownError | AbortError | null |
 
-Repros: `repro/txn-error-after-commit.html` and `repro/txn-error-after-commit-preventdefault.html`.
 - Known? **Partly.** Mozilla 1707986 (UNCONFIRMED) reports AbortError for quota errors: add this case there. Chromium 40179473 (fixed 2021) was the same symptom for quota; the `preventDefault()` case looks new. WebKit: no match.
 - Draft test: `wpt/idb-explicit-commit-error.any.js`. Its second test also needs #489 fixed.
 
 ### B5. WebKit: `commit()` in an `onerror` handler aborts the transaction
+**Repro:** [B5-commit-in-onerror.html](repro/B5-commit-in-onerror.html). Expected `complete` by the steps, `abort` by the prose. Actual: Chromium and Firefox `complete`, WebKit `abort`.
+
 Not a Chromium bug: Chromium commits on both LevelDB and SQLite.
 
 `add(duplicate).onerror = () => tx.commit()` completes per spec and in Chromium and Firefox; WebKit aborts. The WebKit source does this on purpose, and the spec behaviour surprises people too: `commit()` here cancels the abort. It may be better to raise it with the spec (see S1).
@@ -62,11 +75,15 @@ Not a Chromium bug: Chromium commits on both LevelDB and SQLite.
 - Known? No match.
 
 ### B6. Chromium: `transaction.error` is set after an explicit `abort()` in `onerror`
+**Repro:** [B6-txn-error-after-abort.html](repro/B6-txn-error-after-abort.html). Expected `null`. Actual: Chromium `ConstraintError`.
+
 **Chromium backend: both** LevelDB (the on-disk default) and SQLite.
 
 Expected null ("abort()" sets no error). Known? No match.
 
 ### B7. Chromium: a cursor that has run past the end keeps its `key` and `primaryKey`
+**Repro:** [B7-finished-cursor-key.html](repro/B7-finished-cursor-key.html). Expected both `undefined`. Actual: Chromium `1` and `1`.
+
 **Chromium backend: both** LevelDB (the on-disk default) and SQLite.
 
 Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finished-cursor.mjs`.
@@ -74,6 +91,8 @@ Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finis
 - Known? **Yes, as an old bug marked fixed**: Chromium 40660722 (2011, fixed 2012), "Attributes for a cursor 'run past the end' should be undefined". Today's build does it again, or still. No open bug found.
 
 ### B8. Chromium: a cursor misses a record added after the last one
+**Repro:** [B8-cursor-misses-new-record.html](repro/B8-cursor-misses-new-record.html). Expected `[1,2,3,4,5]`. Actual: Chromium `[1,2,3,4]`.
+
 **Chromium backend: LevelDB only** (the on-disk default). Correct on SQLite, so also in Incognito.
 
 Walk 4 records and, at the last one, `put()` a record after it. `continue()` then says the cursor is finished. The spec, Firefox and WebKit return the new record.

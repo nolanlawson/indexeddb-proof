@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>B3-advance-counts-duplicates</title>
+<p>Expected: seen: ["x/1","z/4"]</p>
+<pre id="display"></pre>
+<script>
+const req = indexedDB.open('' + Math.random())
+req.onupgradeneeded = () => {
+  const store = req.result.createObjectStore('a', { keyPath: 'id' })
+  store.createIndex('k', 'k')
+  store.add({ id: 1, k: 'x' })
+  store.add({ id: 2, k: 'y' })
+  store.add({ id: 3, k: 'y' })
+  store.add({ id: 4, k: 'z' })
+}
+req.onsuccess = () => {
+  const db = req.result
+  const store = db.transaction('a').objectStore('a')
+  const seen = []
+  store.index('k').openCursor(null, 'nextunique').onsuccess = (e) => {
+    const cursor = e.target.result
+    if (cursor) {
+      seen.push(cursor.key + '/' + cursor.primaryKey)
+      cursor.advance(2)
+    } else {
+      display.innerHTML = 'seen: ' + JSON.stringify(seen)
+      db.close()
+    }
+  }
+}
+</script>

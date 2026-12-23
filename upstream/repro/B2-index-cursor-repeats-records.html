@@ -1,26 +1,31 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>chromium-cursor-misses-new-record</title>
-<p>Expected: seen: [1,2,3,4,5]</p>
+<title>B2-index-cursor-repeats-records</title>
+<p>Expected: seen ids: [1,2,3]</p>
 <pre id="display"></pre>
 <script>
 const req = indexedDB.open('' + Math.random())
 req.onupgradeneeded = () => {
   const store = req.result.createObjectStore('a', { keyPath: 'id' })
-  for (let id = 1; id <= 4; id++) store.add({ id })
+  store.createIndex('k', 'k')
+  store.add({ id: 1, k: 'x' })
+  store.add({ id: 2, k: 'x' })
+  store.add({ id: 3, k: 'y' })
 }
 req.onsuccess = () => {
   const db = req.result
   const store = db.transaction('a', 'readwrite').objectStore('a')
   const seen = []
-  store.openCursor().onsuccess = (e) => {
+  store.index('k').openCursor().onsuccess = (e) => {
     const cursor = e.target.result
     if (cursor) {
-      seen.push(cursor.key)
-      if (cursor.key === 4) store.put({ id: 5 }) // on the last record, add one after it
+      seen.push(cursor.primaryKey)
+      if (seen.length === 1) {
+        cursor.update(cursor.value)
+      }
       cursor.continue()
     } else {
-      display.innerHTML = 'seen: ' + JSON.stringify(seen)
+      display.innerHTML = 'seen ids: ' + JSON.stringify(seen)
       db.close()
     }
   }
