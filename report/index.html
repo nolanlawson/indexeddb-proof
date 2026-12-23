@@ -43,7 +43,7 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 <h1>Proving a browser spec teaches you a lot, mostly before you prove anything</h1>
 <p>We wrote the IndexedDB spec as a program in Lean 4, proved theorems about it, and compared it with three browsers. That turned up four browser bugs that lose, repeat or wrongly save data, which we could not find in any tracker, and several gaps in the spec.</p>
 <p><strong>The bugs came mainly from running the model against browsers.</strong> The proofs found one small spec gap and an old Chromium bug that is still there. Their main value was showing that the corrected rules hold for every program in our model. They say nothing directly about browsers, or about the engine we ran WPT on.</p>
-<p class="note">21 December 2026, corrected the same day after an independent review. Updated 22 December: five browser bugs are now filed, each checked and written up by a person, and a <a href="#stored">second round of fuzzing</a> found seven more, at least one of them already reported. The spec issues are not filed yet. “Not found” below means not found in our searches.</p>
+<p class="note">21 December 2026, corrected the same day after an independent review. Updated 23 December: a <a href="#stored">second round of fuzzing</a> found seven more browser bugs, at least one of them already reported. Nine from both rounds are now filed, each checked and written up by a person. The spec issues are not filed yet. “Not found” below means not found in our searches.</p>
 </div>
 <div class="sheet"><table><caption>Does the browser follow the corrected spec?</caption>
 <thead><tr><th>Rule</th><th>Chromium</th><th>Firefox</th><th>WebKit</th></tr></thead><tbody id="rules"></tbody></table>
@@ -155,7 +155,22 @@ tx.commit();</pre>
 <p class="note">We read these causes in each engine’s main branch, but did not build a patched browser to confirm them.</p>
 </section>
 <section class="band" id="stored"><h2>A second round: stored data</h2>
-<p>The first round used small values, one tab and no restarts. The second used large values, blobs, aborted upgrades, restarts, killed browsers and several tabs. The expected result came from a small model in plain JavaScript, not Lean.</p>
+<p>The first round used small values, one tab and no restarts. The second used large values, blobs, aborted upgrades, restarts, killed browsers and several tabs. The expected results came from a new, small model in plain JavaScript, not Lean.</p>
+<h3>How the second round worked</h3>
+<p>The model is about 90 dense lines. It keeps each store as a sorted list of records and works out its indexes from that list whenever they are needed. It knows nothing about disks, files, caches or browsers, and that is the point: <strong>closing a tab, restarting the browser or moving to another storage backend must not change the data, so in the model they do nothing.</strong> If the database looks different afterwards, the browser is wrong.</p>
+<ol>
+<li>Generate a random program from a seed: schema changes, reads, writes and aborts, with values up to 2.5 MB, blobs and files.</li>
+<li>Run it in the model and in a real browser with storage on disk. Reload, restart, kill or migrate the browser partway through.</li>
+<li>After every step, compare the result <em>and the whole database</em>: every record, every index entry, and a hash of every blob’s bytes.</li>
+<li>When they differ, remove steps for as long as the difference stays. Then decide from the spec which side is wrong.</li>
+</ol>
+<h3>Why not Lean?</h3>
+<p>We didn’t write down a reason at the time, so this is our view afterwards. Lean’s strengths weren’t needed. The first round’s transaction model lists <em>every</em> allowed outcome, because the timing of overlapping transactions is open. Here one tab runs one step at a time, so there is one right answer. We weren’t proving anything either. And the test is about JavaScript values, such as blobs, which our Lean model replaces with numbers.</p>
+<p>That simplification had also hidden bugs. The Lean data model is handed each record’s index keys, already worked out, and the first round’s stores had no key path. So it could not have found the two <code>multiEntry</code> bugs, which are mistakes in working out those keys. They need no blobs or restarts, only a model that covers that step.</p>
+<h3>How far to trust the JavaScript model</h3>
+<p>Less than the Lean one. Nothing about it is proved, it hasn’t been run on WPT or compared with the Lean model, and no person has reviewed it. It also started out wrong. On one set of 150 programs, Chromium with LevelDB first differed in 30. After we fixed mistakes in the model and the test code, it differed in none. Fixing a model until browsers agree can hide a bug that they share, so the spec has to decide each case. The best evidence for it is that independent browsers now agree with it: LevelDB in all but one of 6,137 steps, and Firefox in all of 3,189 once known bugs were left out.</p>
+<h3>Several tabs and full storage had no such model</h3>
+<p>With several tabs, many orders are right, so we checked rules instead. Each transaction leaves a unique mark and records what it read. A checker then looks for one order that explains every read, with no lost updates or partial transactions. We planted six faults to test the checker, and it caught them all. For full storage, the rule was that each transaction is saved completely or not at all.</p>
 <h3>WebKit can give a new blob the contents of a deleted one</h3>
 <pre>store.put(new Blob(["old"]), 1);
 store.delete(1);                  // same transaction
@@ -193,7 +208,7 @@ store.put(new Blob(["new"]), 2);  // after closing the tab: "old"</pre>
 </section>
 
 <section class="band" id="proof"><h2>What proof added, compared with a model in C, Rust or JavaScript</h2>
-<p>A model in any language would have found the four big bugs. What found them was a runnable spec that lists <em>every</em> allowed outcome, and a lot of random programs. Lean was a pleasant way to write it, not a necessary one. An existing implementation such as fakeIndexedDB can’t play this role: like a browser, it picks one outcome for each program, and it follows WPT and browsers, not the text. It could only have been a fourth vote.</p>
+<p>A model in any language would have found the four big bugs, and the <a href="#stored">second round</a>, which used plain JavaScript, supports that. What found them was a runnable spec that lists <em>every</em> allowed outcome, and a lot of random programs. Lean was a pleasant way to write it, not a necessary one. An existing implementation such as fakeIndexedDB can’t play this role: like a browser, it picks one outcome for each program, and it follows WPT and browsers, not the text. It could only have been a fourth vote.</p>
 <div class="two"><div class="key"><h3 style="margin-top:0">What only proof gave us</h3><ul>
 <li><strong>Claims about every program</strong> in the model. With the fixes, each rule holds for all of them, not just the ones we tried.</li>
 <li><strong>Which fixes are enough.</strong> The fix for <a href="https://github.com/w3c/IndexedDB/issues/489">#489</a> is involved in four of six rules. That a fix is <em>needed</em> follows from small counterexamples, which an exhaustive search could also find.</li>
