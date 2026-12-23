@@ -43,7 +43,7 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 <h1>Proving a browser spec teaches you a lot, mostly before you prove anything</h1>
 <p>We wrote the IndexedDB spec as a program in Lean 4, proved theorems about it, and compared it with three browsers. That turned up four browser bugs that lose, repeat or wrongly save data, which we could not find in any tracker, and several gaps in the spec.</p>
 <p><strong>The bugs came mainly from running the model against browsers.</strong> The proofs found one small spec gap and an old Chromium bug that is still there. Their main value was showing that the corrected rules hold for every program in our model. They say nothing directly about browsers, or about the engine we ran WPT on.</p>
-<p class="note">21 December 2026, corrected the same day after an independent review. Updated 22 December: five browser bugs are now filed, each checked and written up by a person, and a <a href="#stored">second round of fuzzing</a> found seven more. The spec issues are not filed yet. “Not found” below means not found in our searches.</p>
+<p class="note">21 December 2026, corrected the same day after an independent review. Updated 22 December: five browser bugs are now filed, each checked and written up by a person, and a <a href="#stored">second round of fuzzing</a> found seven more, at least one of them already reported. The spec issues are not filed yet. “Not found” below means not found in our searches.</p>
 </div>
 <div class="sheet"><table><caption>Does the browser follow the corrected spec?</caption>
 <thead><tr><th>Rule</th><th>Chromium</th><th>Firefox</th><th>WebKit</th></tr></thead><tbody id="rules"></tbody></table>
@@ -53,7 +53,7 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 <nav aria-label="Sections"><div><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The main bugs</a><a href="#stored">Stored data</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
 
 <section class="band white" id="file"><h2>What to file, and what is already known</h2>
-<p>We searched the w3c, Mozilla, WebKit and Chromium trackers for these. Seven of the 22 rows were already reported, at least in part, or have a related report.</p>
+<p>We searched the w3c, Mozilla, WebKit and Chromium trackers for these. Nine of the 22 rows were already reported, at least in part, or have a related report.</p>
 <table class="stack"><thead><tr><th>Finding</th><th>Where</th><th>Already known?</th><th>Status</th></tr></thead><tbody id="todo"></tbody></table></section>
 
 <section class="band" id="model"><h2>What “a runnable model that lists every allowed outcome” means</h2>
@@ -161,7 +161,7 @@ tx.commit();</pre>
 store.delete(1);                  // same transaction
 // later, in another transaction
 store.put(new Blob(["new"]), 2);  // after closing the tab: "old"</pre>
-<p>From its source, WebKit names blob files after a row number that gets used again, and the deleted blob’s file is left behind. The new blob’s own data is lost, without an error.</p>
+<p>From its source, WebKit names blob files after a row number that gets used again, and the deleted blob’s file is left behind. The new blob’s own data is lost, without an error. Someone else <a href="https://bugs.webkit.org/show_bug.cgi?id=333363">reported this</a> on 28 November.</p>
 <h3>WebKit saves the whole blob when you store a slice</h3>
 <p>After <code>put(blob.slice(2, 5))</code>, the page sees the right three bytes until the tab is closed. After that, it gets the whole blob. Firefox has a similar bug for blobs read from IndexedDB, which <a href="https://bugzilla.mozilla.org/show_bug.cgi?id=2106253">someone else reported</a> on 16 December.</p>
 <p class="note">Safari Technology Preview 27.0 and GNOME Web both show these two bugs, and WebKit’s <code>multiEntry</code> and edited record bugs in the list above.</p>
@@ -355,12 +355,12 @@ $('todo',[
 ['Index cursor returns old records again','WebKit','Not found','Filed: <a href="https://bugs.webkit.org/show_bug.cgi?id=337283">337283</a>'],
 ['Cursor misses a record added after the last one','Chromium, LevelDB only','Not found','Filed: '+cr(599828640)],
 ['`advance(n)` counts duplicates','Firefox','Not found','Filed: '+moz(2109082)],
-['New blob gets a deleted one’s contents','WebKit','Not found','To file'],
-['Stored slice comes back as the whole blob','WebKit','Not found','To file'],
+['New blob gets a deleted one’s contents','WebKit','Yes: <a href="https://bugs.webkit.org/show_bug.cgi?id=333363">333363</a>','To comment, with the cause'],
+['Stored slice comes back as the whole blob','WebKit','Only as slowness: <a href="https://bugs.webkit.org/show_bug.cgi?id=291985">291985</a>','To file'],
 ['`multiEntry` index misses generated keys','Firefox','Not found; '+moz(1404276)+' fixed other indexes','To file'],
 ['`multiEntry` index on the key path doesn’t split arrays','WebKit','Not found','To file'],
 ['Blob reads as empty after an abort','Chromium, SQLite on disk only','Not found','To file'],
-['Blob can’t be read after its record is edited','WebKit','Maybe related: <a href="https://bugs.webkit.org/show_bug.cgi?id=331240">331240</a>','Probably not worth filing'],
+['Blob can’t be read after its record is edited','WebKit','Probably: <a href="https://bugs.webkit.org/show_bug.cgi?id=240216">240216</a>','Probably not worth filing'],
 ['On a full disk, an aborted write is saved','WebKit','Not found','Probably not worth filing'],
 ['Missing “terminate these steps” for success events','Spec','Not found','To file'],
 ['`commit()` steps contradict their own note on later requests','Spec','Not found','To file'],

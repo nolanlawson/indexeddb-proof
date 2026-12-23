@@ -11,17 +11,18 @@ The first round is filed (see below). These are from fuzzing stored data, and no
 
 | | Bug | Harm | Case |
 |---|---|---|---|
-| 1 | **B10, WebKit:** a new blob comes back with a deleted one's contents | High: wrong data, saved for good, no error | Strong |
-| 2 | **B9, WebKit:** a stored slice comes back as the whole blob | High: same, and a simpler pattern (chunked uploads) | Strong |
-| 3 | **B12, Firefox:** `multiEntry` index misses records with generated keys | Medium: records missing from an index, but an odd schema | Strong: finishes Mozilla 1404276 |
-| 4 | **B11, WebKit:** `multiEntry` index on the key path doesn't split arrays | Medium: lookups find nothing, but an odd schema | Strong |
-| 5 | **B13, Chromium (SQLite on disk only):** blob reads as empty after an abort | Low today, as SQLite isn't the default yet. Rare trigger | Strong |
+| 1 | **B9, WebKit:** a stored slice comes back as the whole blob | High: wrong data, saved for good, no error. Chunked uploads do this | Strong |
+| 2 | **B12, Firefox:** `multiEntry` index misses records with generated keys | Medium: records missing from an index, but an odd schema | Strong: finishes Mozilla 1404276 |
+| 3 | **B11, WebKit:** `multiEntry` index on the key path doesn't split arrays | Medium: lookups find nothing, but an odd schema | Strong |
+| 4 | **B13, Chromium (SQLite on disk only):** blob reads as empty after an abort | Low today, as SQLite isn't the default yet. Rare trigger | Strong |
+
+**Already reported, worth a comment:** B10 is [WebKit 333363](https://bugs.webkit.org/show_bug.cgi?id=333363). We can add the cause and a shorter repro.
 
 **Probably not worth it**
 
 | Bug | Why not |
 |---|---|
-| **B14, WebKit:** a blob can't be read after its record is edited | Realistic, but the data is fine after a restart, and we don't know the cause. Could be a comment on [331240](https://bugs.webkit.org/show_bug.cgi?id=331240) |
+| **B14, WebKit:** a blob can't be read after its record is edited | Realistic, but the data is fine after a restart, and we don't know the cause. Probably already reported as [240216](https://bugs.webkit.org/show_bug.cgi?id=240216) |
 | **B15, WebKit:** a full disk lets an aborted write through | Serious, but hard to reproduce by hand |
 | **B6, Chromium (both backends):** `tx.error` is set after `abort()` in `onerror` | The case is strong, but the harm is tiny: the page called `abort()` itself |
 | **B4, all three:** wrong `tx.error` after `commit()` | Three reports and an argument with each vendor, for an error name. The transaction still aborts correctly. If you do only one, WebKit's `null` is the clearest |

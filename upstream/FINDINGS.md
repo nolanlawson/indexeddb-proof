@@ -114,14 +114,14 @@ Walk 4 records and, at the last one, `put()` a record after it. `continue()` the
 
 `put(blob.slice(2, 5))` saves all of `blob`. `size` still says 3. It looks right until the tab is closed, because the original blob is still in memory.
 - Cause (read in the source): [`populateBlobsForFileWriting`](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/platform/network/BlobRegistryImpl.cpp#L347-L367) adds each item's whole data or file, and ignores the item's offset and length.
-- Known? No match on bugs.webkit.org. Firefox has a different bug with the same effect, only for slices of blobs read from IndexedDB: [Mozilla 2106253](https://bugzilla.mozilla.org/show_bug.cgi?id=2106253), reported 16 December 2026 with a WPT (`blob-slice-put.any.js`). We found that one too, so it needs no report. The WPT reads the slice back in the same page, so it can't catch WebKit's.
+- Known? Not as wrong data. [WebKit 291985](https://bugs.webkit.org/show_bug.cgi?id=291985) (2025, "Storing sliced Files in IndexedDB is very slow") very likely has the same cause, since every slice writes the whole file. Firefox has a different bug with the same effect, only for slices of blobs read from IndexedDB: [Mozilla 2106253](https://bugzilla.mozilla.org/show_bug.cgi?id=2106253), reported 16 December 2026 with a WPT (`blob-slice-put.any.js`). We found that one too, so it needs no report. The WPT reads the slice back in the same page, so it can't catch WebKit's.
 
-### B10. WebKit: a new blob comes back with the contents of a deleted one
+### B10. WebKit: a new blob comes back with the contents of a deleted one — KNOWN, WebKit 333363
 **Repro:** [B10-blob-gets-deleted-contents.html](repro/B10-blob-gets-deleted-contents.html): open it, close the tab, open it again. Expected `new`. Actual: WebKit `old`.
 
 Put a blob and delete it (or replace it) in the same transaction. The next new blob, in that transaction or a later one, is saved with the first one's contents. Its own data is lost.
 - Cause (read in the source): files are named after a [SQLite row ID](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBBackingStore.cpp#L2050), which is used again once the last row is deleted. At commit, [removed files are deleted before new ones are moved into place](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBTransaction.cpp#L91-L92), so the removed blob's file is created after all and stays. The next blob gets the same name, the file already exists, and the move fails with only a log message.
-- Known? No match on bugs.webkit.org.
+- Known? **Yes: [WebKit 333363](https://bugs.webkit.org/show_bug.cgi?id=333363)**, 28 November 2026. It gives no cause, and says the blob must also be read in between. We find that `put` and `delete` alone are enough. Our first search missed it, because it showed only the 25 oldest matches.
 
 ### B11. WebKit: a `multiEntry` index on the store's own key path doesn't split arrays
 **Repro:** [B11-multientry-on-key-path.html](repro/B11-multientry-on-key-path.html). Expected `[1,2]`. Actual: WebKit `[[1,2]]`.
@@ -151,7 +151,7 @@ Put an empty blob, read it back and abort while keeping it. The next blob saved 
 **Repro:** [B14-edited-record-blob-unreadable.html](repro/B14-edited-record-blob-unreadable.html): open it, **quit the browser**, open it again. Expected `hello`. Actual: WebKit `NotFoundError`.
 
 Get a record with a blob, change another field, and put it back. The blob then can't be read in that page. No data is lost: it can be read after the next restart. (A plain reload wasn't tested.) The same happens when a blob is copied to a new record and the old one is deleted.
-- Cause: not found. Possibly related: [WebKit 331240](https://bugs.webkit.org/show_bug.cgi?id=331240), a stored `File` that can't be read after the tab is closed.
+- Cause: not found. [WebKit 240216](https://bugs.webkit.org/show_bug.cgi?id=240216) (2022) is probably the same bug: a blob saved again after a reload can't be read. Possibly related: [WebKit 331240](https://bugs.webkit.org/show_bug.cgi?id=331240), a stored `File` that can't be read after the tab is closed.
 
 ### B15. WebKit: on a full disk, a write from an aborted transaction is saved
 **Repro:** `node ../differential/storage-full-disk.mjs` (no page, because it needs a full disk). 3 of 3 times.
