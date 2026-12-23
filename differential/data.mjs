@@ -8,7 +8,7 @@ import { rng } from "./programs.mjs"; import { inPages } from "./pages.mjs";
 const buf = new DataView(new ArrayBuffer(8));
 export const enc = (x) => { buf.setFloat64(0, Math.abs(x)); const n = buf.getBigUint64(0); return String(x < 0 ? -n : n); };
 const NUMS = [-Infinity, -2, -0.5, 0, 0.5, 1, 1.5, 2, 3, 4, 5, 1e300, Infinity, 5e-324, 2 ** 53, 2 ** 53 - 1];
-function generator(seed, focus) {
+export function generator(seed, focus) {
   const rand = rng(seed), int = (n) => Math.floor(rand() * n), chance = (p) => rand() < p, pick = (a) => a[int(a.length)];
   const units = () => Array.from({ length: int(3) }, () => pick([0, 97, 98, 0xd83d, 0xde00, 0xffff, 0x7f, 0x80]));
   const key = (d = 0) => { const r = rand();
