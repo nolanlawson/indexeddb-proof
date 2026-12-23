@@ -4,7 +4,7 @@
 
 **To reproduce a browser bug:** open the file linked at the top of its entry in a normal window. Private windows and online playgrounds hide some of them. B9, B10 and B14 need a second visit, as the page says. The page shows the expected result above the actual one. `node repro/run.mjs` runs them all.
 
-Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B7 (Chromium 599828642), B8 (Chromium 599828640), B9 (WebKit 337402). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
+Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B7 (Chromium 599828642), B8 (Chromium 599828640), B9 (WebKit 337402), B12 (Mozilla 2109447). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
 
@@ -130,13 +130,13 @@ Put a blob and delete it (or replace it) in the same transaction. The next new b
 - Cause (read in the source): [`createKeyPathArray`](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/bindings/js/IDBBindingUtilities.cpp#L453-L454) returns the store's key as it is when the two key paths are equal, before it looks at `multiEntry`.
 - Known? No match on bugs.webkit.org.
 
-### B12. Firefox: a `multiEntry` index on a generated key misses the record
+### B12. Firefox: a `multiEntry` index on a generated key misses the record — FILED, Mozilla 2109447
 **Repro:** [B12-multientry-generated-key.html](repro/B12-multientry-generated-key.html). Expected `[1]`. Actual: Firefox `[]`.
 
 Only while the key is generated: records with an explicit key are indexed, and so are existing records when the index is created later.
 - Spec: [the key is injected into the value](https://github.com/w3c/IndexedDB/blob/f9f83f196f8501429282ff1747ebcbe35d41381a/index.bs#L5705) before index keys are extracted.
 - Cause (read in the source): Firefox extracts index keys before the key is generated. [Mozilla 1404276](https://bugzilla.mozilla.org/show_bug.cgi?id=1404276) (reported in 2017, fixed in Firefox 126) fixed that for ordinary indexes only: [the `multiEntry` branch](https://github.com/mozilla-firefox/firefox/blob/58d2c916b7bc1944b9cf34f0d74ce909fbe73e65/dom/indexedDB/IDBObjectStore.cpp#L639-L640) isn't given the generated key's path.
-- Known? No match in Bugzilla. 1404276 is the one to cite.
+- Known? No match in Bugzilla. 1404276 is the one to cite. Filed as [Mozilla 2109447](https://bugzilla.mozilla.org/show_bug.cgi?id=2109447) on 23 December 2026.
 
 ### B13. Chromium: a blob reads back empty after an empty blob was aborted
 **Repro:** [B13-blob-empty-after-abort.html](repro/B13-blob-empty-after-abort.html). Expected `size: 5, text: hello`. Actual: Chromium `size: 5, text: ` (nothing).
