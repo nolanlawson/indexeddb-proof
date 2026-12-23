@@ -4,7 +4,7 @@
 
 **To reproduce a browser bug:** open the file linked at the top of its entry in a normal window. Private windows and online playgrounds hide some of them. B9, B10 and B14 need a second visit, as the page says. The page shows the expected result above the actual one. `node repro/run.mjs` runs them all.
 
-Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B7 (Chromium 599828642), B8 (Chromium 599828640), B9 (WebKit 337402), B12 (Mozilla 2109447). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
+Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B7 (Chromium 599828642), B8 (Chromium 599828640), B9 (WebKit 337402), B12 (Mozilla 2109447), B11 (WebKit 337409). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
 
@@ -123,12 +123,12 @@ Put a blob and delete it (or replace it) in the same transaction. The next new b
 - Cause (read in the source): files are named after a [SQLite row ID](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBBackingStore.cpp#L2050), which is used again once the last row is deleted. At commit, [removed files are deleted before new ones are moved into place](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBTransaction.cpp#L91-L92), so the removed blob's file is created after all and stays. The next blob gets the same name, the file already exists, and the move fails with only a log message.
 - Known? **Yes: [WebKit 333363](https://bugs.webkit.org/show_bug.cgi?id=333363)**, 28 November 2026. It gives no cause, and says the blob must also be read in between. We find that `put` and `delete` alone are enough. Our first search missed it, because it showed only the 25 oldest matches.
 
-### B11. WebKit: a `multiEntry` index on the store's own key path doesn't split arrays
+### B11. WebKit: a `multiEntry` index on the store's own key path doesn't split arrays — FILED, WebKit 337409
 **Repro:** [B11-multientry-on-key-path.html](repro/B11-multientry-on-key-path.html). Expected `[1,2]`. Actual: WebKit `[[1,2]]`.
 
 - Spec: [store a record into an object store](https://github.com/w3c/IndexedDB/blob/f9f83f196f8501429282ff1747ebcbe35d41381a/index.bs#L5778).
 - Cause (read in the source): [`createKeyPathArray`](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/bindings/js/IDBBindingUtilities.cpp#L453-L454) returns the store's key as it is when the two key paths are equal, before it looks at `multiEntry`.
-- Known? No match on bugs.webkit.org.
+- Known? No match on bugs.webkit.org. Filed as [WebKit 337409](https://bugs.webkit.org/show_bug.cgi?id=337409) on 23 December 2026.
 
 ### B12. Firefox: a `multiEntry` index on a generated key misses the record — FILED, Mozilla 2109447
 **Repro:** [B12-multientry-generated-key.html](repro/B12-multientry-generated-key.html). Expected `[1]`. Actual: Firefox `[]`.
