@@ -58,7 +58,7 @@ The first round is filed (see below). These are from fuzzing stored data, and no
 ## Filed
 
 - B1, Firefox: `commit()` saves a transaction that should abort: [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591)
-- B2, WebKit: an index cursor repeats records after a write: [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283). Not seen in Safari Technology Preview, so worth a comment there
+- B2, WebKit: an index cursor repeats records after a write: [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283). Not seen in Safari Technology Preview, because of how Apple builds SQLite. To do: say so on the bug
 - B3, Firefox: `advance(n)` counts duplicates on unique cursors: [Mozilla 2109082](https://bugzilla.mozilla.org/show_bug.cgi?id=2109082)
 - B7, Chromium (both backends): a finished cursor keeps its `key` and `primaryKey`: [Chromium 599828642](https://issues.chromium.org/issues/599828642)
 - B8, Chromium (LevelDB only): a cursor misses a record added after the last one: [Chromium 599828640](https://issues.chromium.org/issues/599828640)
