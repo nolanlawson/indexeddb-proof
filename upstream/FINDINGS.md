@@ -109,8 +109,8 @@ Walk 4 records and, at the last one, `put()` a record after it. `continue()` the
 - Found by: random programs compared with the Lean model, seed 301957 of `data.mjs ... cursor`, once Chromium was run on disk.
 - Known? No match in the Chromium tracker's search or on the web. Closest: 40346346 (2014), a different order of events in the same prefetch code.
 
-### B9. WebKit: a stored slice of a blob comes back as the whole blob
-**Repro:** [B9-slice-stored-whole-worker.html](repro/B9-slice-stored-whole-worker.html): one visit, no reopening. Expected `234`. Actual: WebKit `0123456789` (Playwright 20 of 20, GNOME Web 49.2 3 of 3; not yet run in Safari). The older [B9-slice-stored-whole.html](repro/B9-slice-stored-whole.html) needs the tab closed and reopened.
+### B9. WebKit: a stored slice of a blob comes back as the whole blob — FILED, WebKit 337402
+**Repro:** [B9-slice-stored-whole-worker.html](repro/B9-slice-stored-whole-worker.html): one visit, no reopening. Expected `234`. Actual: WebKit `0123456789` (Playwright 20 of 20, GNOME Web 49.2 3 of 3, and Safari Technology Preview). Filed as [WebKit 337402](https://bugs.webkit.org/show_bug.cgi?id=337402) on 23 December 2026. The older [B9-slice-stored-whole.html](repro/B9-slice-stored-whole.html) needs the tab closed and reopened.
 
 `put(blob.slice(2, 5))` saves all of `blob`. `size` still says 3. It looks right while the original slice is still in memory, because [`get` prefers the blob in memory to the file](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/platform/network/BlobRegistryImpl.cpp#L229-L247). Closing the tab, terminating the worker that wrote it, or garbage collection each end that.
 - Cause (read in the source): [`populateBlobsForFileWriting`](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/platform/network/BlobRegistryImpl.cpp#L347-L367) adds each item's whole data or file, and ignores the item's offset and length.
