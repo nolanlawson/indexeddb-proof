@@ -3,26 +3,25 @@
 <title>B13-blob-empty-after-abort</title>
 <p>Expected: size: 5, text: hello</p>
 <pre id="display"></pre>
-<script>
+<script type="module">
+const promisify = (req) => new Promise((resolve, reject) => {
+  req.onsuccess = () => resolve(req.result)
+  req.onerror = () => reject(req.error)
+})
+
 const req = indexedDB.open('' + Math.random())
 req.onupgradeneeded = () => req.result.createObjectStore('a')
-req.onsuccess = () => {
-  const db = req.result
-  const tx1 = db.transaction('a', 'readwrite')
-  tx1.objectStore('a').put(new Blob([]), 1)
-  tx1.objectStore('a').get(1).onsuccess = (e) => {
-    window.keep = e.target.result
-    tx1.abort()
-  }
-  tx1.onabort = () => {
-    const tx2 = db.transaction('a', 'readwrite')
-    tx2.objectStore('a').put(new Blob(['hello']), 1)
-    tx2.oncomplete = () => {
-      db.transaction('a').objectStore('a').get(1).onsuccess = async (e) => {
-        const blob = e.target.result
-        display.textContent = 'size: ' + blob.size + ', text: ' + await blob.text()
-      }
-    }
-  }
-}
+const db = await promisify(req)
+
+// Write an empty blob, read it back, then abort
+const tx = db.transaction('a', 'readwrite')
+tx.objectStore('a').put(new Blob([]), 1)
+const emptyBlob = await promisify(tx.objectStore('a').get(1))
+tx.abort()
+
+// Write a different blob and read it back
+db.transaction('a', 'readwrite').objectStore('a').put(new Blob(['hello']), 1)
+const blob = await promisify(db.transaction('a').objectStore('a').get(1))
+
+document.getElementById('display').textContent = `size: ${blob.size}, text: ${await blob.text()}`
 </script>
