@@ -79,6 +79,8 @@ On 22 December 2026 we ran Canary 162.0.8233.0 (SQLite 3.55.0) on all three: 18,
 
 Left out, as in the report: event order between transactions, and `abort()` refused on an idle, blocked transaction. The `tx.error` differences are B4 and B6.
 
+By bug, from `repro/run.mjs` on Canary on disk: **B8 is LevelDB only. B4, B6 and B7 are the same on LevelDB and SQLite**, and so is `commit()` in `onerror` (B5), where Chromium commits.
+
 ## Spec problems
 
 ### S1. Aborting inside "fire an error event" can be undone — KNOWN, w3c/IndexedDB#489

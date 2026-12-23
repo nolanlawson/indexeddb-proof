@@ -3,6 +3,7 @@
 Tick a box when it is filed and add the link. Details, causes and searches are in [FINDINGS.md](FINDINGS.md), under the IDs given here.
 Each repro in [`repro/`](repro/) is a page to open directly. **Use a normal window, not a private one or an online playground:** some of these bugs need on-disk storage. `node repro/run.mjs` runs them all.
 Results are from Chromium 161 and 162.0.8233.0 (Canary), Firefox 162.0.1 and Playwright's WebKit 27.2 on Linux, on disk. Safari itself is untested.
+Chromium bugs name the storage backend, checked on Canary on disk: LevelDB is the default, SQLite is `--enable-features=IdbSqliteBackingStore`. Incognito always uses SQLite.
 
 ## Filed
 
@@ -14,11 +15,12 @@ Results are from Chromium 161 and 162.0.8233.0 (Canary), Firefox 162.0.1 and Pla
 
 - [ ] **B8, Chromium: a cursor misses a record added after the last one.** The most important one left: a walk silently skips data.
   - Repro: [chromium-cursor-misses-new-record.html](repro/chromium-cursor-misses-new-record.html). Expected `[1,2,3,4,5]`, Chromium `[1,2,3,4]`.
-  - Only the default on-disk backend (LevelDB). Correct with Chromium's SQLite backend, so also in Incognito.
+  - **Backend: LevelDB only.** Correct with SQLite, so also in Incognito.
   - Spec: [iterate a cursor](https://w3c.github.io/IndexedDB/#iterate-a-cursor) searches the current records on every step.
   - Mention [40346346](https://issues.chromium.org/issues/40346346) (2014), an earlier prefetch bug in the same code.
 - [ ] **B7, Chromium: a finished cursor keeps its `key` and `primaryKey`.** Low severity.
   - Repro: [finished-cursor-key.html](repro/finished-cursor-key.html). Expected both `undefined`, Chromium `1` and `1`.
+  - **Backend: both** LevelDB and SQLite, with the same result.
   - Spec: [iterate a cursor](https://w3c.github.io/IndexedDB/#iterate-a-cursor), "If found record is not defined". For an object store cursor the text resets only `key` (see S6), so lead with `key`.
   - Cite [40660722](https://issues.chromium.org/issues/40660722), the same bug, marked fixed in 2012.
 - [ ] **B4, WebKit: `transaction.error` is `null` when a request fails after `commit()`.** Low severity.
@@ -28,14 +30,16 @@ Results are from Chromium 161 and 162.0.8233.0 (Canary), Firefox 162.0.1 and Pla
   - Same repro. Expected `ConstraintError`, Firefox `AbortError`.
 - [ ] **B4, Chromium: the same, but `UnknownError`, and only if `onerror` calls `preventDefault()`.** Low severity.
   - Repro: [txn-error-after-commit-preventdefault.html](repro/txn-error-after-commit-preventdefault.html). Expected `ConstraintError`.
+  - **Backend: both** LevelDB and SQLite, with the same result.
 - [ ] **B6, Chromium: `transaction.error` is set after `abort()` in `onerror`.** Low severity.
   - Repro: [txn-error-after-abort.html](repro/txn-error-after-abort.html). Expected `null`, Chromium `ConstraintError`.
+  - **Backend: both** LevelDB and SQLite, with the same result.
   - Spec: [`abort()`](https://w3c.github.io/IndexedDB/#dom-idbtransaction-abort) runs "abort a transaction" with null.
 
 ## Spec
 
 - [ ] **S2**, PR: "fire a success event" lacks "and terminate these steps" after aborting.
-- [ ] **B5**, issue: does `commit()` in `onerror`, without `preventDefault()`, commit or abort? Repro: [commit-in-onerror.html](repro/commit-in-onerror.html). Chromium and Firefox commit, WebKit aborts. The answer may add a browser bug.
+- [ ] **B5**, issue: does `commit()` in `onerror`, without `preventDefault()`, commit or abort? Repro: [commit-in-onerror.html](repro/commit-in-onerror.html). Chromium (both backends) and Firefox commit, WebKit aborts. The answer may add a browser bug.
 - [ ] **S3**, issue: write down what [#242](https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869) agreed about a failure just before `commit()`. May add a Firefox bug.
 - [ ] **S4**, issue: the commit steps contradict their own note about later requests.
 - [ ] **S7**, issue: the next `open()` may go ahead during an upgrade.
