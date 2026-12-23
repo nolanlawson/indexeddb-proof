@@ -4,7 +4,7 @@
 
 **To reproduce a browser bug:** open the file linked at the top of its entry in a normal window. Private windows and online playgrounds hide B2 and B8. The page shows the expected result above the actual one. `node repro/run.mjs` runs them all.
 
-Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B8 (Chromium 599828640). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
+Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B7 (Chromium 599828642), B8 (Chromium 599828640). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
 `node repros.mjs` shows B1-B6 in plain JavaScript (10 of 10 runs each, in private and on-disk profiles). `node wpt/run.mjs` runs draft WPT tests with the real testharness.js.
 
@@ -81,14 +81,17 @@ Not a Chromium bug: Chromium commits on both LevelDB and SQLite.
 
 Expected null ("abort()" sets no error). Known? No match.
 
-### B7. Chromium: a cursor that has run past the end keeps its `key` and `primaryKey`
+### B7. Chromium: a cursor that has run past the end keeps its `key` and `primaryKey` — FILED
+Filed as [Chromium 599828642](https://issues.chromium.org/issues/599828642) on 22 December 2026.
+
 **Repro:** [B7-finished-cursor-key.html](repro/B7-finished-cursor-key.html). Expected both `undefined`. Actual: Chromium `1` and `1`.
 
 **Chromium backend: both** LevelDB (the on-disk default) and SQLite.
 
 Per spec `key` becomes undefined, as in Firefox and WebKit. Shown by `node finished-cursor.mjs`.
 - Found by: proof work. Checking the model against the text for the theorem "`advance(n)` equals n times `continue()`" led to S6, and running that in browsers led here. The random tests drop a cursor once it is finished, so they could not see it.
-- Known? **Yes, as an old bug marked fixed**: Chromium 40660722 (2011, fixed 2012), "Attributes for a cursor 'run past the end' should be undefined". Today's build does it again, or still. No open bug found.
+- Known? **Yes, as an old bug marked fixed**: Chromium 40660722 (2011, fixed 2012), "Attributes for a cursor 'run past the end' should be undefined". It was probably never fixed: from reading [the patch](https://bugs.webkit.org/show_bug.cgi?id=83492), it updates the attributes only when the result is a cursor, and its test doesn't check them at the end.
+- WPT has no test for it. Chrome 162.0.8233.0 passes every cursor test on wpt.fyi (22 December 2026), and Chromium's own `cursor-finished.js` checks only that methods throw.
 
 ### B8. Chromium: a cursor misses a record added after the last one — FILED
 Filed as [Chromium 599828640](https://issues.chromium.org/issues/599828640) on 22 December 2026.

@@ -3,14 +3,11 @@
 Two lists, browsers and spec, each sorted by what it's worth against what it costs. Work from the top and stop anywhere: everything below "Probably not worth it" can be dropped.
 Every report is checked by hand before filing, so few good ones beat many. Details and causes are in [FINDINGS.md](FINDINGS.md) under the same IDs.
 
-- **Harm:** could it break a real site? We have no evidence of any site hitting these, so this is a judgement from what the bug does.
-- **Case:** how clear is it that the browser is wrong? Strong means the spec and the other engines agree.
+We have no evidence of any site hitting these, so harm is a judgement from what the bug does.
 
 ## Browser bugs
 
-| | Bug | Harm | Case | Effort | Advice |
-|---|---|---|---|---|---|
-| 1 | **B7, Chromium (both backends):** a finished cursor keeps its `key` | Low | Strong: Firefox and WebKit agree, and Chromium marked it fixed in 2012 | Low | Optional |
+Everything worth filing is filed (see below).
 
 **Probably not worth it**
 
@@ -20,11 +17,6 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 | **B4, all three:** wrong `tx.error` after `commit()` | Three reports and an argument with each vendor, for an error name. The transaction still aborts correctly. If you do only one, WebKit's `null` is the clearest |
 
 **Waiting on the spec:** B5 (`commit()` in `onerror`) and S3 may each show that some browser is wrong. Settle the spec first.
-
-### B7
-- Repro: [B7-finished-cursor-key.html](repro/B7-finished-cursor-key.html). Expected both `undefined`, Chromium `1` and `1`.
-- Spec: [iterate a cursor](https://w3c.github.io/IndexedDB/#iterate-a-cursor), "If found record is not defined". For an object store cursor the text resets only `key` (see S6), so lead with `key`.
-- Cite [40660722](https://issues.chromium.org/issues/40660722), the same bug, marked fixed in 2012.
 
 ### B6 and B4, if ever
 - B6: [B6-txn-error-after-abort.html](repro/B6-txn-error-after-abort.html). Expected `null`, Chromium `ConstraintError`. Spec: [`abort()`](https://w3c.github.io/IndexedDB/#dom-idbtransaction-abort).
@@ -47,7 +39,7 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 |---|---|
 | **S10:** a getter that aborts during `put()` | Browsers disagree, but nobody does this. [#476](https://github.com/w3c/IndexedDB/issues/476) already covers getters |
 | **S9:** version 0 after an aborted creation | All browsers do the sensible thing, and [#491](https://github.com/w3c/IndexedDB/issues/491) is open |
-| **S6:** a finished object store cursor keeps its `primaryKey` | Tiny. Mention it if you file B7 |
+| **S6:** a finished object store cursor keeps its `primaryKey` | Tiny. Related to B7 (Chromium 599828642) |
 
 - B5 repro: [B5-commit-in-onerror.html](repro/B5-commit-in-onerror.html).
 - S3: [#242](https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869) agreed on an answer in 2018, but it never reached the steps. It also bears on B5, so raise the two together.
@@ -58,6 +50,7 @@ Every report is checked by hand before filing, so few good ones beat many. Detai
 - B1, Firefox: `commit()` saves a transaction that should abort: [Mozilla 2108591](https://bugzilla.mozilla.org/show_bug.cgi?id=2108591)
 - B2, WebKit: an index cursor repeats records after a write: [WebKit 337283](https://bugs.webkit.org/show_bug.cgi?id=337283)
 - B3, Firefox: `advance(n)` counts duplicates on unique cursors: [Mozilla 2109082](https://bugzilla.mozilla.org/show_bug.cgi?id=2109082)
+- B7, Chromium (both backends): a finished cursor keeps its `key` and `primaryKey`: [Chromium 599828642](https://issues.chromium.org/issues/599828642)
 - B8, Chromium (LevelDB only): a cursor misses a record added after the last one: [Chromium 599828640](https://issues.chromium.org/issues/599828640)
 
 ## Later, maybe
