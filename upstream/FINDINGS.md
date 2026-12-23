@@ -2,7 +2,7 @@
 
 **Priorities are in [TRACKER.md](TRACKER.md)**, sorted, with what isn't worth filing. This file has the details, in no particular order.
 
-**To reproduce a browser bug:** open the file linked at the top of its entry in a normal window. Private windows and online playgrounds hide B2 and B8. The page shows the expected result above the actual one. `node repro/run.mjs` runs them all.
+**To reproduce a browser bug:** open the file linked at the top of its entry in a normal window. Private windows and online playgrounds hide some of them. B9, B10 and B14 need a second visit, as the page says. The page shows the expected result above the actual one. `node repro/run.mjs` runs them all.
 
 Filed so far: B1 (Mozilla 2108591), B2 (WebKit 337283), B3 (Mozilla 2109082), B7 (Chromium 599828642), B8 (Chromium 599828640). Browsers: Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2, as built by Playwright on Linux.
 The WebKit build is not Safari, but the code blamed below is shared code on WebKit's main branch.
@@ -109,6 +109,56 @@ Walk 4 records and, at the last one, `put()` a record after it. `continue()` the
 - Found by: random programs compared with the Lean model, seed 301957 of `data.mjs ... cursor`, once Chromium was run on disk.
 - Known? No match in the Chromium tracker's search or on the web. Closest: 40346346 (2014), a different order of events in the same prefetch code.
 
+### B9. WebKit: a stored slice of a blob comes back as the whole blob
+**Repro:** [B9-slice-stored-whole.html](repro/B9-slice-stored-whole.html): open it, close the tab, open it again. Expected `234`. Actual: WebKit `0123456789`.
+
+`put(blob.slice(2, 5))` saves all of `blob`. `size` still says 3. It looks right until the tab is closed, because the original blob is still in memory.
+- Cause (read in the source): [`populateBlobsForFileWriting`](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/platform/network/BlobRegistryImpl.cpp#L347-L367) adds each item's whole data or file, and ignores the item's offset and length.
+- Known? No match on bugs.webkit.org. Firefox has a different bug with the same effect, only for slices of blobs read from IndexedDB: [Mozilla 2106253](https://bugzilla.mozilla.org/show_bug.cgi?id=2106253), reported 16 December 2026 with a WPT (`blob-slice-put.any.js`). We found that one too, so it needs no report. The WPT reads the slice back in the same page, so it can't catch WebKit's.
+
+### B10. WebKit: a new blob comes back with the contents of a deleted one
+**Repro:** [B10-blob-gets-deleted-contents.html](repro/B10-blob-gets-deleted-contents.html): open it, close the tab, open it again. Expected `new`. Actual: WebKit `old`.
+
+Put a blob and delete it (or replace it) in the same transaction. The next new blob, in that transaction or a later one, is saved with the first one's contents. Its own data is lost.
+- Cause (read in the source): files are named after a [SQLite row ID](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBBackingStore.cpp#L2050), which is used again once the last row is deleted. At commit, [removed files are deleted before new ones are moved into place](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/Modules/indexeddb/server/SQLiteIDBTransaction.cpp#L91-L92), so the removed blob's file is created after all and stays. The next blob gets the same name, the file already exists, and the move fails with only a log message.
+- Known? No match on bugs.webkit.org.
+
+### B11. WebKit: a `multiEntry` index on the store's own key path doesn't split arrays
+**Repro:** [B11-multientry-on-key-path.html](repro/B11-multientry-on-key-path.html). Expected `[1,2]`. Actual: WebKit `[[1,2]]`.
+
+- Spec: [store a record into an object store](https://github.com/w3c/IndexedDB/blob/f9f83f196f8501429282ff1747ebcbe35d41381a/index.bs#L5778).
+- Cause (read in the source): [`createKeyPathArray`](https://github.com/WebKit/WebKit/blob/59adda4ec01883de8230f8405ea12c6bf42102e2/Source/WebCore/bindings/js/IDBBindingUtilities.cpp#L453-L454) returns the store's key as it is when the two key paths are equal, before it looks at `multiEntry`.
+- Known? No match on bugs.webkit.org.
+
+### B12. Firefox: a `multiEntry` index on a generated key misses the record
+**Repro:** [B12-multientry-generated-key.html](repro/B12-multientry-generated-key.html). Expected `[1]`. Actual: Firefox `[]`.
+
+Only while the key is generated: records with an explicit key are indexed, and so are existing records when the index is created later.
+- Spec: [the key is injected into the value](https://github.com/w3c/IndexedDB/blob/f9f83f196f8501429282ff1747ebcbe35d41381a/index.bs#L5705) before index keys are extracted.
+- Cause (read in the source): Firefox extracts index keys before the key is generated. [Mozilla 1404276](https://bugzilla.mozilla.org/show_bug.cgi?id=1404276) fixed that in 2017 for ordinary indexes only: [the `multiEntry` branch](https://github.com/mozilla-firefox/firefox/blob/58d2c916b7bc1944b9cf34f0d74ce909fbe73e65/dom/indexedDB/IDBObjectStore.cpp#L637-L638) isn't given the generated key's path.
+- Known? No match in Bugzilla. 1404276 is the one to cite.
+
+### B13. Chromium: a blob reads back empty after an empty blob was aborted
+**Repro:** [B13-blob-empty-after-abort.html](repro/B13-blob-empty-after-abort.html). Expected `size: 5, text: hello`. Actual: Chromium `size: 5, text: ` (nothing).
+
+**Chromium backend: SQLite on disk only** (`--enable-features=IdbSqliteBackingStore`). Correct on LevelDB, and on SQLite in memory.
+
+Put an empty blob, read it back and abort while keeping it. The next blob saved reads as empty: 60 of 60 times. The stored data is fine, and correct after a restart, unless the page has saved the empty-looking blob again.
+- Cause (read in the source): an empty blob is [written at once](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/sqlite/database_connection.cc#L2317-L2321), so reading it registers its row ID in [`active_blobs_`](https://github.com/chromium/chromium/blob/f9b93a49b0146ef3cfea07ba4887c57c1d01cedf/content/browser/indexed_db/instance/sqlite/database_connection.cc#L2581). The abort also takes back the ID, the next blob gets the same one, and `try_emplace` finds the old, empty entry.
+- Known? No match in the Chromium tracker's search.
+
+### B14. WebKit: after editing a record, its blob can't be read
+**Repro:** [B14-edited-record-blob-unreadable.html](repro/B14-edited-record-blob-unreadable.html): open it, **quit the browser**, open it again. Expected `hello`. Actual: WebKit `NotFoundError`.
+
+Get a record with a blob, change another field, and put it back. The blob then can't be read in that page. No data is lost: it can be read after the next restart. (A plain reload wasn't tested.) The same happens when a blob is copied to a new record and the old one is deleted.
+- Cause: not found. Possibly related: [WebKit 331240](https://bugs.webkit.org/show_bug.cgi?id=331240), a stored `File` that can't be read after the tab is closed.
+
+### B15. WebKit: on a full disk, a write from an aborted transaction is saved
+**Repro:** `node ../differential/storage-full-disk.mjs` (no page, because it needs a full disk). 3 of 3 times.
+
+In one transaction, put a value too big for the disk, then a small one. Both fail (`UnknownError`, `AbortError`) and the transaction aborts, but the small value is there afterwards. If the small one comes first, it is undone correctly.
+- Likely cause, not checked: SQLite rolls back by itself when the disk is full, and the next write then runs outside any transaction.
+
 ## Chromium's storage backends
 
 Chromium keeps in-memory contexts in SQLite and, by default, on-disk ones in LevelDB (`GetSqliteRolloutStage` in `bucket_context.cc`, the same in 161 and main). Playwright's default context is in memory, so **the fuzzing up to 21 December 2026 tested Chromium's SQLite backend and never LevelDB**.
@@ -123,6 +173,18 @@ On 22 December 2026 we ran Canary 162.0.8233.0 (SQLite 3.55.0) on all three: 18,
 Left out, as in the report: event order between transactions, and `abort()` refused on an idle, blocked transaction. The `tx.error` differences are B4 and B6.
 
 By bug, from `repro/run.mjs` on Canary on disk: **B8 is LevelDB only. B4, B6 and B7 are the same on LevelDB and SQLite**, and so is `commit()` in `onerror` (B5), where Chromium commits.
+
+### Fuzzing stored data (22 December 2026)
+
+Random programs with values up to 2.5 MB, blobs, files, schema changes and aborts, with reloads, restarts and kills in between. The expected database after every step comes from a small model in plain JavaScript, not Lean (`differential/storage.mjs`).
+
+- **LevelDB:** one difference in 6,137 steps, of the kind in the last point below, which is also the best evidence that the model is right.
+- **SQLite:** only B13. **Migration from LevelDB to SQLite** (`stage/MigrateDataToSqliteGentle`): three batches, 650 databases. No LevelDB files were left afterwards, and the only bug was again B13.
+- **Firefox:** B12, Mozilla 2106253, and blobs that can't be read after `deleteDatabase()` (not worth a report). With those left out, no difference in 3,189 steps.
+- **WebKit:** B9, B10, B11, B14. **Its blob failures are too many to all be checked one by one,** so more may be hidden behind these.
+- **Several tabs** (`storage-tabs.mjs`): about 24,000 transactions in four tabs, with tabs closed, the browser killed or the version raised midway. No lost updates, partial transactions or impossible orders in any browser.
+- **Storage limits** (`storage-quota.mjs`): Chromium, both backends, is all or nothing in 431 quota failures. **Firefox is not tested**: it ignored our limit, and a really full disk made it fail in ways we couldn't judge. WebKit on a nearly full disk: B15.
+- The model doesn't cover the order of errors when an index being built breaks a unique constraint, or its store is deleted meanwhile. The few differences left are of that kind.
 
 ## Spec problems
 

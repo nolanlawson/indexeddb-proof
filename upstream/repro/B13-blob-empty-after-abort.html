@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>B13-blob-empty-after-abort</title>
+<p>Expected: size: 5, text: hello</p>
+<pre id="display"></pre>
+<script>
+const req = indexedDB.open('' + Math.random())
+req.onupgradeneeded = () => req.result.createObjectStore('a')
+req.onsuccess = () => {
+  const db = req.result
+  const tx1 = db.transaction('a', 'readwrite')
+  tx1.objectStore('a').put(new Blob([]), 1)
+  tx1.objectStore('a').get(1).onsuccess = (e) => {
+    window.keep = e.target.result
+    tx1.abort()
+  }
+  tx1.onabort = () => {
+    const tx2 = db.transaction('a', 'readwrite')
+    tx2.objectStore('a').put(new Blob(['hello']), 1)
+    tx2.oncomplete = () => {
+      db.transaction('a').objectStore('a').get(1).onsuccess = async (e) => {
+        const blob = e.target.result
+        display.textContent = 'size: ' + blob.size + ', text: ' + await blob.text()
+      }
+    }
+  }
+}
+</script>

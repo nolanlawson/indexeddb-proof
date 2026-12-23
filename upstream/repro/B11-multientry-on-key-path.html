@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>B11-multientry-on-key-path</title>
+<p>Expected: [1,2]</p>
+<pre id="display"></pre>
+<script>
+const req = indexedDB.open('' + Math.random())
+req.onupgradeneeded = () => {
+  const store = req.result.createObjectStore('a', { keyPath: 'id' })
+  store.createIndex('i', 'id', { multiEntry: true })
+  store.add({ id: [1, 2] })
+}
+req.onsuccess = () => {
+  const db = req.result
+  const keys = []
+  db.transaction('a').objectStore('a').index('i').openCursor().onsuccess = (e) => {
+    const cursor = e.target.result
+    if (cursor) {
+      keys.push(cursor.key)
+      cursor.continue()
+    } else {
+      display.textContent = JSON.stringify(keys)
+      db.close()
+    }
+  }
+}
+</script>

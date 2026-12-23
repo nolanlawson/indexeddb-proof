@@ -10,10 +10,10 @@ export function processes(dir) { // The browser that uses this profile, and ever
   const ps = readdirSync("/proc").filter((p) => /^\d+$/.test(p)).flatMap((p) => { try { const st = readFileSync(`/proc/${p}/stat`, "utf8"); return [{ p: +p, up: +st.slice(st.lastIndexOf(")") + 4).split(" ")[0], cmd: readFileSync(`/proc/${p}/cmdline`, "utf8") }]; } catch { return []; } });
   const mine = new Set(ps.filter((x) => x.cmd.includes(dir) && x.p !== process.pid).map((x) => x.p)); for (let n = -1; n !== mine.size; ) { n = mine.size; for (const x of ps) if (mine.has(x.up)) mine.add(x.p); } return [...mine];
 }
-export async function start1(config) { // One browser with its own on-disk profile, for the direct tests.
-  const [b, args, exe] = CONFIGS[config], dir = mkdtempSync(join(tmpdir(), "idb-storage-")), server = createServer((_, r) => { r.setHeader("content-type", "text/html"); r.end("<!doctype html>"); }).listen(0); await new Promise((r) => server.once("listening", r)); let ctx;
-  const go = async () => { ctx = await pw[b].launchPersistentContext(dir, { args, ...(exe && { executablePath: exe }) }); }; await go();
-  return { dir, page: async () => { const p = await ctx.newPage(); await p.goto(`http://localhost:${server.address().port}/`); return p; }, restart: async () => { await ctx.close(); await go(); }, close: async () => { await ctx.close(); server.close(); await sleep(200); rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } };
+export async function start1(config, { dir: at, prefs } = {}) { // One browser with its own on-disk profile, for the direct tests.
+  const [b, args, exe] = CONFIGS[config], dir = mkdtempSync(join(at ?? tmpdir(), "idb-storage-")), server = createServer((_, r) => { r.setHeader("content-type", "text/html"); r.end("<!doctype html>"); }).listen(0); await new Promise((r) => server.once("listening", r)); let ctx;
+  const go = async () => { ctx = await pw[b].launchPersistentContext(dir, { args, ...(exe && { executablePath: exe }), ...(b === "firefox" && prefs && { firefoxUserPrefs: prefs }) }); }; await go();
+  return { dir, kind: b, page: async () => { const p = await ctx.newPage(); await p.goto(`http://localhost:${server.address().port}/`); return p; }, restart: async () => { await ctx.close(); await go(); }, kill: async () => { for (const p of processes(dir)) try { process.kill(p, 9); } catch {} await ctx.close().catch(() => {}); await sleep(400); await go(); }, close: async () => { await ctx.close(); server.close(); await sleep(200); rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } };
 }
 export async function runBatch(config, programs, events, { pages = 6 } = {}) {
   const [b, args0, exe] = CONFIGS[config], dir = mkdtempSync(join(tmpdir(), "idb-storage-")), server = createServer((_, r) => { r.setHeader("content-type", "text/html"); r.end("<!doctype html>"); }).listen(0); await new Promise((r) => server.once("listening", r));

@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>B9-slice-stored-whole</title>
+<p>Open this page, close the tab, then open it again. Expected the second time: 234</p>
+<pre id="display"></pre>
+<script>
+let firstVisit = false
+const req = indexedDB.open('B9-slice-stored-whole')
+req.onupgradeneeded = () => {
+  firstVisit = true
+  req.result.createObjectStore('a')
+}
+req.onsuccess = () => {
+  const db = req.result
+  if (firstVisit) {
+    const tx = db.transaction('a', 'readwrite')
+    tx.objectStore('a').put(new Blob(['0123456789']).slice(2, 5), 1)
+    tx.oncomplete = () => { display.textContent = 'Written. Now close this tab and open the page again.' }
+  } else {
+    db.transaction('a').objectStore('a').get(1).onsuccess = async (e) => {
+      display.textContent = await e.target.result.text()
+      db.close()
+      indexedDB.deleteDatabase(db.name)
+    }
+  }
+}
+</script>

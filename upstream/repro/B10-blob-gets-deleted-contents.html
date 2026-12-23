@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>B10-blob-gets-deleted-contents</title>
+<p>Open this page, close the tab, then open it again. Expected the second time: new</p>
+<pre id="display"></pre>
+<script>
+let firstVisit = false
+const req = indexedDB.open('B10-blob-gets-deleted-contents')
+req.onupgradeneeded = () => {
+  firstVisit = true
+  req.result.createObjectStore('a')
+}
+req.onsuccess = () => {
+  const db = req.result
+  if (firstVisit) {
+    const tx1 = db.transaction('a', 'readwrite')
+    tx1.objectStore('a').put(new Blob(['old']), 1)
+    tx1.objectStore('a').delete(1)
+    tx1.oncomplete = () => {
+      const tx2 = db.transaction('a', 'readwrite')
+      tx2.objectStore('a').put(new Blob(['new']), 2)
+      tx2.oncomplete = () => { display.textContent = 'Written. Now close this tab and open the page again.' }
+    }
+  } else {
+    db.transaction('a').objectStore('a').get(2).onsuccess = async (e) => {
+      display.textContent = await e.target.result.text()
+      db.close()
+      indexedDB.deleteDatabase(db.name)
+    }
+  }
+}
+</script>

@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>B14-edited-record-blob-unreadable</title>
+<p>Open this page, close the tab, then open it again. Expected the second time: hello</p>
+<pre id="display"></pre>
+<script>
+let firstVisit = false
+const req = indexedDB.open('B14-edited-record-blob-unreadable')
+req.onupgradeneeded = () => {
+  firstVisit = true
+  req.result.createObjectStore('a')
+}
+req.onsuccess = () => {
+  const db = req.result
+  if (firstVisit) {
+    const tx = db.transaction('a', 'readwrite')
+    tx.objectStore('a').put({ blob: new Blob(['hello']), count: 1 }, 1)
+    tx.oncomplete = () => { display.textContent = 'Written. Now close this tab and open the page again.' }
+  } else {
+    const tx = db.transaction('a', 'readwrite')
+    const store = tx.objectStore('a')
+    store.get(1).onsuccess = (e) => {
+      const value = e.target.result
+      value.count++
+      store.put(value, 1)
+    }
+    tx.oncomplete = () => {
+      db.transaction('a').objectStore('a').get(1).onsuccess = async (e) => {
+        display.textContent = await e.target.result.blob.text().catch(err => err.name)
+        db.close()
+        indexedDB.deleteDatabase(db.name)
+      }
+    }
+  }
+}
+</script>
