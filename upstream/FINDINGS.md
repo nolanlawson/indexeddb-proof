@@ -39,10 +39,17 @@ With index records 1/1 2/2 2/3 3/4, `advance(2)` from 1/1 on a `nextunique` curs
 - Known? No match in Bugzilla titles or comments.
 - Draft test: `wpt/idbcursor-advance-unique.any.js`.
 
-### B4. `transaction.error` is wrong after a failure during `commit()`, in all three — comment on known bugs first
+### B4. Firefox, WebKit and, in one case, Chromium: `transaction.error` is wrong when a request fails after `commit()` — comment on known bugs first
 **Chromium backend: both** LevelDB (the on-disk default) and SQLite.
 
-Expected ConstraintError. Firefox AbortError, WebKit null. Chromium is right, except UnknownError if the handler called `preventDefault()`.
+`add(duplicate); commit()` aborts in every browser, as it should, but `transaction.error` should then be the request's ConstraintError:
+
+| `onerror` handler | Expected | Chromium | Firefox | WebKit |
+|---|---|---|---|---|
+| None | ConstraintError | ConstraintError (correct) | AbortError | null |
+| Calls `preventDefault()` | ConstraintError | UnknownError | AbortError | null |
+
+Repros: `repro/txn-error-after-commit.html` and `repro/txn-error-after-commit-preventdefault.html`.
 - Known? **Partly.** Mozilla 1707986 (UNCONFIRMED) reports AbortError for quota errors: add this case there. Chromium 40179473 (fixed 2021) was the same symptom for quota; the `preventDefault()` case looks new. WebKit: no match.
 - Draft test: `wpt/idb-explicit-commit-error.any.js`. Its second test also needs #489 fixed.
 
