@@ -117,7 +117,7 @@ and Firefox, it does, because the abort happens only if the transaction is still
 
 ### Part 1: indexes match their stores, also after aborts
 
-**Not proved.** Not finished: the `Laws` instance of `Joined.tables`: well-formedness with distinct multiEntry keys,
+**Not proved.** The `Laws` instance of `Joined.tables` was not finished: well-formedness with distinct multiEntry keys,
 and revert∘diff on sorted records.
 - What is there: random testing, about 13,500 programs over the option sets, with 0 failures, the literal options included.
 - `run_wellFormed` (`DataProofs/WellFormed.lean`) already covers a single operation.
