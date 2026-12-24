@@ -50,7 +50,25 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 <p class="note" style="margin:12px 0 0">Each result was the same in every run, with storage on disk. Chromium 161 and 162, Firefox 162 and WebKit 27.2, as built by Playwright for Linux. The WebKit build is not Safari itself: Safari Technology Preview 27.0 passes the index cursor test, and we didn’t test the other rows there.</p></div>
 </div></header>
 
-<nav aria-label="Sections"><div><a href="#basics">The basics</a><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The main bugs</a><a href="#stored">Stored data</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
+<nav aria-label="Sections"><div><a href="#why">Why care</a><a href="#basics">The basics</a><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The main bugs</a><a href="#stored">Stored data</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
+
+<section class="band white" id="why"><h2>Why should you care about any of this?</h2>
+<p>IndexedDB is where websites keep data in your browser: drafts, offline documents, files waiting to upload. When it goes wrong, people lose work.</p>
+<h3>Browsers were getting data wrong without saying so</h3>
+<p>We filed nine new bugs across Chromium, Firefox and WebKit, in an API that has been around for more than a decade and has a large shared test suite. Most give no error at all:</p>
+<ul>
+<li><strong>Firefox</strong> can save a transaction that should have been cancelled because part of it failed.</li>
+<li><strong>WebKit</strong> can store a whole file when you asked it to store a slice. Safari Technology Preview does it too.</li>
+<li><strong>Chromium</strong> can skip a record that was added while a page was reading through the data.</li>
+</ul>
+<p>Random testing isn’t new. But a test that only looks for crashes would miss these, because nothing crashes. You need something that knows the right answer.</p>
+<h3>The spec gives two answers about whether your data is saved</h3>
+<p>If a write fails and the page calls <code>commit()</code> while handling the error, the spec’s description says the transaction is cancelled. Its step-by-step instructions say it is saved. Browsers split the same way: Chromium and Firefox save, and WebKit cancels. <a href="#onerror">The details are below.</a></p>
+<h3>Rules that everyone assumes aren’t true of the spec as written</h3>
+<p>We wrote down six rules that anyone would expect, such as “a transaction ends only once” and “overlapping transactions never run together”. Taken literally, the spec breaks five of them. One known problem, <a href="https://github.com/w3c/IndexedDB/issues/489">#489</a>, plays a part in four of those. Browsers mostly do the sensible thing anyway, but someone building a new browser from the text can’t know where to ignore it. With our fixes, all six rules are <a href="#proof">proved to hold in our model</a>.</p>
+<h3>And if you’re wondering whether to try this yourself</h3>
+<p>Write the spec as a small program, and compare it with real browsers. That found most of the bugs. The proofs took the most work and found the least.</p>
+</section>
 
 <section class="band" id="basics"><h2>The basics, in plain words</h2>
 <p>We did generate thousands of random IndexedDB programs and run them in browsers. But a browser can’t tell you that its answer is wrong, so you need something that knows the right answer. That is the <strong>model</strong>: a small program that does what the spec says. When a browser and the model disagree, one of them is wrong, or the spec is.</p>
