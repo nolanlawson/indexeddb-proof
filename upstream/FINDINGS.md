@@ -211,6 +211,11 @@ Aborted transactions are affected too. A comment on the issue says that aborting
 ### S2. "Fire a success event" carries on after aborting
 When a handler throws, the error version says to abort "and terminate these steps". The success version doesn't, so it goes on to commit the transaction it just aborted: read literally, both `abort` and `complete` fire. No browser does this. Found by: exhaustive search of the literal model. Known? No match in the full text of the w3c tracker.
 
+- Only when the throwing handler belongs to the transaction's last request. Otherwise the request list isn't empty and the commit step doesn't apply.
+- Origin: [#242](https://github.com/w3c/IndexedDB/pull/242) (commit 671f315, January 2019) added the "commit if the list is empty" step after both abort steps. The error version already said "and terminate these steps", for another reason. The success version didn't need it before.
+- Browsers: [S2-throw-in-last-success-handler.html](repro/S2-throw-in-last-success-handler.html) gives only `abort`, with nothing saved, in all three, 10 of 10 runs each.
+- WPT: `fire-success-event-exception.any.js` already covers it, though each test ends at `abort`, so it wouldn't reliably notice a later `complete`.
+
 ### S3. A request that failed just before `commit()` is forgiven, or not, depending on timing — KNOWN, agreed in w3c/IndexedDB#242
 `commit()` waits for the requests that are still being processed, then checks for errors. A request already processed but whose error event hasn't fired is missed, so the same program can abort or complete. Found by: exhaustive search of the model. Known? **Yes.** On 12 Dec 2018 Chromium's engineers and the spec editor [agreed](https://github.com/w3c/IndexedDB/pull/242#issuecomment-446421869) that a transaction may commit only if every error has been handled by the page when `commit()` arrives. That never reached the algorithm, so it is still worth filing as "write down what was agreed". Our first search missed it; the peer review found it. Related: #484 (a TLA+ model by a Servo developer, about counting requests). Draft test: `wpt/idb-explicit-commit-late-failure.any.js`.
 

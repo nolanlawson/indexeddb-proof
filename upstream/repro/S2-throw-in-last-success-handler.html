@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>S2: throw in the last success handler</title><p>Expected: abort, and not complete</p><pre id="display"></pre>
+<script>
+window.onerror = () => true
+const req = indexedDB.open('' + Math.random())
+req.onupgradeneeded = () => req.result.createObjectStore('a')
+req.onsuccess = () => {
+  const events = []
+  const tx = req.result.transaction('a', 'readwrite')
+  tx.onabort = () => events.push('abort (' + (tx.error && tx.error.name) + ')')
+  tx.oncomplete = () => events.push('complete')
+  tx.objectStore('a').put(1, 1).onsuccess = () => { throw new Error('oops') }
+  setTimeout(() => {
+    req.result.transaction('a').objectStore('a').count().onsuccess = (e) => { display.textContent = events.join(', ') + '; records saved: ' + e.target.result }
+  }, 500)
+}
+</script>
