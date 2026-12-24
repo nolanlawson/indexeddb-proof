@@ -240,6 +240,17 @@ Read literally the database still exists with version 0, so `open(name)` without
 ### S10. A getter that calls `abort()` during `put()` revives the transaction
 "Clone a value" sets the transaction back to active after cloning, also if a getter has aborted it. Browsers disagree: Chromium returns a request that gets AbortError, Firefox throws AbortError, WebKit returns a request that never gets an event. #476 (open) is about getters in keys.
 
+### S11. A value that can't be cloned leaves the transaction inactive
+"Clone" sets the transaction to inactive, then serializes with `?`. If that throws, the step that sets it back to active never runs, so later requests in the same task throw TransactionInactiveError. All three browsers and fakeIndexedDB accept them (10 of 10 runs each). PR #479 handles the same case for keys, not values. Found by: reading the text, 23 Dec 2026. Known? No match in a brief search of the w3c tracker. No WPT test makes another request after a DataCloneError.
+
+### fakeIndexedDB, checked on the same examples (6.2.9, 23 Dec 2026)
+- S8: rejects `[x, x]` with DataError, following the text. All three browsers accept it.
+- S4: `put(b)` gets AbortError, following the text. All three browsers give it success.
+- S10: a getter that aborts during `put()` leads to both `abort` and `complete`, and the data is saved.
+- S6: a finished object store cursor keeps its `primaryKey`.
+
+Examples and results: `report/spec/index.html`, run by `report/spec/results.mjs`.
+
 ### Known contradictions between the spec and WPT that the Lean engine also ran into
 SharedArrayBuffer keys (#506, #508), `databases()` during an upgrade (#442; the fix in #448 comes too late, because the version is already set), aborted upgrades (#473), the count argument of `getAll()` (#493, #515), cleanup (#489).
 

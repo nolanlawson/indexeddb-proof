@@ -290,6 +290,7 @@ store.put(new Blob(["new"]), 2);  // after closing the tab: "old"</pre>
 </section>
 
 <section class="band white" id="spec"><h2>Where the spec itself goes wrong</h2>
+<p><strong><a href="https://claude.ai/artifact/SonNQhirh8hpNMHBXxkxiK">The spec to-do list</a></strong> goes through these one at a time, with the spec’s words, examples to run, fixes and draft text.</p>
 <p>Implementers mostly do the sensible thing already, so these are problems in the text. They matter to anyone who follows it step by step, as Ladybird’s developers did when they found #489.</p>
 <div class="two"><div>
 <h3>An error in a success handler doesn’t stop the steps</h3><p>When an <code>onerror</code> handler throws, the spec aborts the transaction and stops. For <code>onsuccess</code>, the words “and terminate these steps” are missing. Read literally, one transaction fires both <code>abort</code> and <code>complete</code>.</p>

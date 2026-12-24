@@ -28,6 +28,9 @@ Everything worth filing is filed: see [Filed](#filed).
 
 ## Spec issues
 
+
+The working list, with the case for and against each one, is now the [spec to-do artifact](https://claude.ai/artifact/SonNQhirh8hpNMHBXxkxiK) (`report/spec/index.html`). It adds S11 and orders them a little differently.
+
 | | Issue | Why it matters | Browsers | Effort |
 |---|---|---|---|---|
 | 1 | **S2:** a throwing success handler aborts, but the steps carry on and may commit | Read literally, `abort` and `complete` both fire | Agree with each other; no change needed | Very low: a PR of a few words |
