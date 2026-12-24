@@ -43,7 +43,7 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 <h1>Proving a browser spec teaches you a lot, mostly before you prove anything</h1>
 <p>We wrote the IndexedDB spec as a program in Lean 4, proved theorems about it, and compared it with three browsers. That turned up four browser bugs that lose, repeat or wrongly save data, which we could not find in any tracker, and several gaps in the spec.</p>
 <p><strong>The bugs came mainly from running the model against browsers.</strong> The proofs found one small spec gap and an old Chromium bug that is still there. Their main value was showing that the corrected rules hold for every program in our model. They say nothing directly about browsers, or about the engine we ran WPT on.</p>
-<p class="note">21 December 2026, corrected the same day after an independent review. Updated 23 December: a <a href="#stored">second round of fuzzing</a> found seven more browser bugs, at least one of them already reported. Nine from both rounds are now filed, each checked and written up by a person. The spec issues are not filed yet. “Not found” below means not found in our searches.</p>
+<p class="note">21 December 2026, corrected the same day after a review by Claude. Updated 23 December: a <a href="#stored">second round of fuzzing</a> found seven more browser bugs, at least one of them already reported. Nine from both rounds are now filed, each checked and written up by a person. The spec issues are not filed yet. “Not found” below means not found in our searches.</p>
 </div>
 <div class="sheet"><table><caption>Does the browser follow the corrected spec?</caption>
 <thead><tr><th>Rule</th><th>Chromium</th><th>Firefox</th><th>WebKit</th></tr></thead><tbody id="rules"></tbody></table>
@@ -313,7 +313,7 @@ store.put(new Blob(["new"]), 2);  // after closing the tab: "old"</pre>
 <h3>What supports the results</h3><ul>
 <li>The main bugs reproduce in plain JavaScript without Lean. The WebKit and Chromium ones need on-disk storage.</li>
 <li>Draft WPT tests for the first three run on the real test harness and fail only where expected.</li>
-<li>An independent review rebuilt the proofs, compared the model with the spec text and reran the tests. It led to the corrections in this version.</li>
+<li>A separate review, also by Claude, rebuilt the proofs, compared the model with the spec text and reran the tests. It led to the corrections in this version.</li>
 <li>Lean checks every proof. None is skipped, and none adds an assumption of its own. One small theorem, about key generators, states two unproved facts about floating-point numbers.</li></ul>
 <h3>What we searched</h3><ul>
 <li><strong>w3c/IndexedDB:</strong> the full text of all 501 issues and pull requests, and their comments.</li>

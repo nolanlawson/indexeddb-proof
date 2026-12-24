@@ -2,6 +2,8 @@
 
 An experiment on IndexedDB: a model of the W3C spec in Lean 4, theorems about it, and comparisons with Chromium, Firefox, WebKit and WPT.
 
+The code, proofs and documents here were written by Claude, directed by Nolan Lawson, who checked and filed the browser bugs by hand. No person has reviewed the Lean.
+
 - `upstream/FINDINGS.md`: the bugs found, how, and whether they were already known. `upstream/TRACKER.md`: what is filed and what is left.
 - `lean/Idb/Tx.lean`, `Data.lean`, `Connections.lean`: the model. `Statements.lean`, `Proofs/`, `DataProofs/`: the theorems.
 - `differential/`: random programs, compared with real browsers.

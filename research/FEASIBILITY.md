@@ -88,8 +88,8 @@ Each amendment gets an entry with its issue number, the browsers' behaviour and 
 |---|---|
 | Rattle and AnTT are days old in public, unmaintained, and have known soundness holes | Pin the commit. Claim "checked by AnTT", not "certain". Keep the spec small enough to port to Lean |
 | The formal spec is wrong but the proofs pass | Keep the prose's step numbers beside each definition. Run the spec itself against WPT traces. Break it on purpose and check that something fails |
-| Agents weaken contracts to make proofs pass | Spec changes need your review. Agents may freely edit only `src/` and `proofs/` |
-| The proof effort is unknown | Lines of proof per line of code in Rattle's examples: 2.4 for zlib, 4.2 for the small compiler, 12 for the queue. Measure on milestone 2 before buying tokens for the rest |
+| Agents weaken contracts to make proofs pass | Spec changes need human review. Agents may freely edit only `src/` and `proofs/` |
+| The proof effort is unknown | Lines of proof per line of code in Rattle's examples: 2.4 for zlib, 4.2 for the small compiler, 12 for the queue. Measure on milestone 2 before committing to the rest |
 
 ## Milestones
 

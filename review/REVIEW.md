@@ -1,4 +1,6 @@
-# Peer review of "Proving IndexedDB"
+# AI review of "Proving IndexedDB"
+
+> Written by Claude, not by a person.
 
 21 December 2026. A review of the report (`report/index.html`, also published as a Claude artifact) and of the repository at
 commit `622f081`, before the report is read for its findings. Nothing in the project was changed for this review.

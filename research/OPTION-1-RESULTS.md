@@ -1,6 +1,6 @@
 # Option 1: results
 
-21 December 2026. This file reports on `research/OPTION-1.md`, which is unchanged. Branch `worktree-agent-ad13f03da37b60889`.
+21 December 2026. This file reports on `research/OPTION-1.md`, which is unchanged.
 To check everything: `cd lean && lake build` (Lean 4.37.1, core only). No `sorry`, `axiom` or `native_decide`. Every
 theorem named below depends only on `propext`, `Classical.choice` and `Quot.sound` (`#print axioms` in the build output).
 
@@ -117,7 +117,7 @@ and Firefox, it does, because the abort happens only if the transaction is still
 
 ### Part 1: indexes match their stores, also after aborts
 
-**Not proved.** I ran out of time for the `Laws` instance of `Joined.tables`: well-formedness with distinct multiEntry keys,
+**Not proved.** Not finished: the `Laws` instance of `Joined.tables`: well-formedness with distinct multiEntry keys,
 and revert∘diff on sorted records.
 - What is there: random testing, about 13,500 programs over the option sets, with 0 failures, the literal options included.
 - `run_wellFormed` (`DataProofs/WellFormed.lean`) already covers a single operation.
@@ -152,7 +152,7 @@ and revert∘diff on sorted records.
   throwTerminates, and failureDooms (#242). This option re-proved that both are necessary, now on the joined model.
 - **A theorem false of the corrected spec.** No.
 - **A fifth necessary fix.** Not as a fix but as a reading choice. Part 3 in the form OPTION-1 states it needs `eventDooms`.
-  That is the prose's reading, not the algorithm's, and the browsers split 2–1. Which reading is right is for the user. The
+  That is the prose's reading, not the algorithm's, and the browsers split 2–1. Which reading is right is for the spec's editors. The
   proof made exactly one thing precise: under the algorithm's reading, part 3 must be weakened to "still active when the
   dispatch ends" (`unhandledAborts_active`).
 - **A place where the text doesn't say what happens.** Yes, small:

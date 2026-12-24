@@ -2,6 +2,7 @@
 <meta charset="utf-8">
 <title>B13-blob-empty-after-abort</title>
 <p>Expected: size: 5, text: hello</p>
+<p>Only fails in Chromium with the SQLite backend, on disk: start it with --enable-features=IdbSqliteBackingStore</p>
 <pre id="display"></pre>
 <script>
 let emptyBlob
