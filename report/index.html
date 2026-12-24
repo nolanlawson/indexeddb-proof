@@ -50,7 +50,31 @@ pre{overflow-x:auto;background:var(--bg);padding:14px 16px;margin:0 0 14px;font:
 <p class="note" style="margin:12px 0 0">Each result was the same in every run, with storage on disk. Chromium 161 and 162, Firefox 162 and WebKit 27.2, as built by Playwright for Linux. The WebKit build is not Safari itself: Safari Technology Preview 27.0 passes the index cursor test, and we didn’t test the other rows there.</p></div>
 </div></header>
 
-<nav aria-label="Sections"><div><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The main bugs</a><a href="#stored">Stored data</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
+<nav aria-label="Sections"><div><a href="#basics">The basics</a><a href="#file">What to file</a><a href="#model">How the model works</a><a href="#onerror">commit() in onerror</a><a href="#bugs">The main bugs</a><a href="#stored">Stored data</a><a href="#commit">Is commit() special?</a><a href="#proof">What proof added</a><a href="#spec">The spec</a><a href="#wpt">WPT</a><a href="#trust">How we know</a></div></nav>
+
+<section class="band" id="basics"><h2>The basics, in plain words</h2>
+<p>We did generate thousands of random IndexedDB programs and run them in browsers. But a browser can’t tell you that its answer is wrong, so you need something that knows the right answer. That is the <strong>model</strong>: a small program that does what the spec says. When a browser and the model disagree, one of them is wrong, or the spec is.</p>
+<p>There are three ways to use a model, each covering more than the last:</p>
+<ol>
+<li><strong>Compare it with browsers</strong> on random programs. This is <em>fuzzing</em>, and it found most of the browser bugs.</li>
+<li><strong>Try every order of events</strong> the spec allows, for one program at a time. This is <em>model checking</em>. It found two problems in the spec.</li>
+<li><strong>Prove a rule</strong> for every possible program, including ones nobody has tried. This mostly told us that our fixes to the spec are enough.</li>
+</ol>
+<p>“Formal methods” is the general name for the second and third. <strong>Lean</strong> is a programming language that can also check proofs. We wrote our first model in it, but only the third step needed it.</p>
+<h3>What a proof looks like</h3>
+<div class="two"><div><p class="lab">A test, in JavaScript: checks 1,000 numbers</p><pre>const double = (n) =&gt; n + n;
+
+for (let n = 0; n &lt; 1000; n++)
+  assert(double(n) % 2 === 0);</pre></div>
+<div><p class="lab">A proof, in Lean: covers every whole number from 0 up</p><pre>def double (n : Nat) : Nat := n + n
+
+theorem double_is_even (n : Nat) :
+    double n % 2 = 0 := by
+  unfold double  -- look inside double
+  omega          -- let Lean do the arithmetic</pre></div></div>
+<p>The proof doesn’t loop over numbers. Lean checks the reasoning, much as TypeScript checks types without running your code. If you break <code>double</code>, the file no longer compiles. Our proofs do this for rules such as “overlapping transactions never run together”.</p>
+<p><strong>The catch:</strong> a proof is only about the code it was written for. Ours are about the model, so they can’t tell you whether Firefox follows it.</p>
+</section>
 
 <section class="band white" id="file"><h2>What to file, and what is already known</h2>
 <p>We searched the w3c, Mozilla, WebKit and Chromium trackers for these. Nine of the 22 rows were already reported, at least in part, or have a related report.</p>
